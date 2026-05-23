@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Telemetria & Analisador FFT</title>
+    
+    <script src="/chart.min.js"></script>
+    
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+        .container { max-width: 1400px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 100%; box-sizing: border-box; }
+        
+        h2 { text-align: center; color: #333; margin-top: 0; }
+        .section-title { border-bottom: 2px solid #ddd; padding-bottom: 10px; margin-top: 30px; color: #444; }
+        
+        .controls { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; background: #f8f9fa; padding: 15px; border-radius: 10px; border: 1px solid #ddd; }
+        button, select, input { padding: 10px 15px; font-size: 14px; font-weight: bold; border: 1px solid #ccc; border-radius: 6px; cursor: pointer; transition: 0.2s; }
+        
+        button { border: none; color: white; }
+        button:disabled { background: #ccc !important; cursor: not-allowed; }
+        
+        #btnConectar { background: #007bff; }
+        #btnStart { background: #28a745; }
+        #btnDownloadADC { background: #6f42c1; }
+        #btnDownloadAccel { background: #fd7e14; }
+        #btnAnalise { background: #dc3545; font-size: 16px; padding: 12px 25px; }
+        
+        .timer-display { font-family: monospace; font-size: 22px; font-weight: bold; color: #dc3545; min-width: 130px; text-align: center; }
+        .status-bar { text-align: center; font-size: 16px; padding: 8px; font-weight: bold; border-radius: 4px; margin-top: 10px; transition: 0.3s; background: #e2e3e5; }
+        
+        .grid-charts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-top: 20px; }
+        .chart-card { background: #fff; border: 1px solid #ddd; padding: 10px; border-radius: 8px; height: 280px; position: relative; }
+        
+        .analysis-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 15px; margin-top: 20px; }
+        .info-card { background: #1b2230; color: white; border-radius: 8px; padding: 20px; font-size: 16px; line-height: 1.8; }
+        .info-card b { color: #00b894; font-size: 18px;}
+        
+        @media (max-width: 900px) { .grid-charts, .analysis-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Sistema Híbrido: Telemetria (Tempo Real) e Analisador FFT</h2>
+    <div id="statusText" class="status-bar">Aguardando Conexão WebSocket...</div>
+
+    <div class="controls" style="margin-top: 15px;">
+        <label>Tempo (s):</label>
+        <input type="number" id="inputTempo" value="5" step="1" min="1" style="width: 70px; text-align: center;">
+        
+        <button id="btnConectar">1. CONECTAR ESP32</button>
+        <button id="btnStart" disabled>2. INICIAR MEDIÇÃO</button>
+        
+        <div class="timer-display" id="timer">0.0 / 0 s</div>
+        
+        <button id="btnDownloadADC" disabled>↓ CSV ADC</button>
+        <button id="btnDownloadAccel" disabled>↓ CSV ACCEL</button>
+    </div>
+
+    <div class="grid-charts">
+        <div class="chart-card"><canvas id="chartADC"></canvas></div>
+        <div class="chart-card"><canvas id="chartX"></canvas></div>
+        <div class="chart-card"><canvas id="chartY"></canvas></div>
+        <div class="chart-card"><canvas id="chartZ"></canvas></div>
+    </div>
+
+    <h3 class="section-title">Análise de Vibração (Pós-Processamento)</h3>
+    
+    <div class="controls">
+        <label>Sinal para FFT:</label>
+        <select id="selectEixo">
+            <option value="x">Acelerômetro - Eixo X</option>
+            <option value="y">Acelerômetro - Eixo Y</option>
+            <option value="z">Acelerômetro - Eixo Z</option>
+            <option value="adc">Sinal ADC (24kHz)</option>
+        </select>
+        
+        <label style="margin-left: 15px;">RPM da Máquina:</label>
+        <input type="number" id="inputRPM" value="1800" step="10" style="width: 100px; text-align: center;">
+        
+        <button id="btnAnalise" disabled style="margin-left: 20px;">3. GERAR ESPECTRO FFT</button>
+    </div>
+
+    <div class="analysis-grid">
+        <div class="chart-card" style="height: 350px;"><canvas id="fftChart"></canvas></div>
+        <div class="info-card" id="resultadoInfo">
+            Aguardando execução da análise FFT...<br><br>
+            Execute uma medição primeiro, selecione o sinal desejado e clique em "Gerar Espectro FFT".
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- INICIALIZAÇÃO DOS GRÁFICOS (Chart.js) ---
+    Chart.defaults.animation = false;
+    Chart.defaults.elements.line.tension = 0;
+    Chart.defaults.elements.point.radius = 0;
+
+    function createChart(id, label, color, min, max, xAxisLabel) {
+        return new Chart(document.getElementById(id), {
+            type: 'line',
+            data: { labels: [], datasets: [{ label, data: [], borderColor: color, borderWidth: 1.5, fill: false }] },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: { 
+                    y: { suggestedMin: min, suggestedMax: max }, 
+                    x: { display: true, title: { display: true, text: xAxisLabel }, ticks: { maxTicksLimit: 8 } } 
+                },
+            }
+        });
+    }
+
+    const cADC = createChart('chartADC', 'ADC 24kHz (Amostragem Rápida)', '#007bff', 0, 4096, 'Tempo (s)');
+    const cX = createChart('chartX', 'Vibração Eixo X (g)', '#dc3545', -2.0, 2.0, 'Tempo (s)');
+    const cY = createChart('chartY', 'Vibração Eixo Y (g)', '#28a745', -2.0, 2.0, 'Tempo (s)');
+    const cZ = createChart('chartZ', 'Vibração Eixo Z (g)', '#ffc107', -2.0, 2.0, 'Tempo (s)');
+    
+    let fftChart = null;
+
+    // --- VARIÁVEIS GLOBAIS DE DADOS ---
+    const FREQ_ADC = 24000.0;
+    const FREQ_ACCEL = 5376.0; 
+    
+    let ws;
+    let isMeasuring = false;
+    let watchdogTimer = null;
+    
+    let dadosADC = []; 
+    let dadosAccel = []; 
+    
+    let tempoAlvoSegundos = 0;
+    let contadorAdc = 0; 
+    let contadorAccel = 0;
+
+    const DOWNSAMPLE_ADC = 240;      
+    const DOWNSAMPLE_ACCEL = 53;     
+    const MAX_POINTS_VISUAL = 101; 
+
+    // --- LÓGICA DO WEBSOCKET E TELEMETRIA ---
+    document.getElementById('btnConectar').onclick = () => {
+        document.getElementById('statusText').innerText = "Conectando ao ESP32...";
+        const host = window.location.hostname || "192.168.4.1"; 
+        ws = new WebSocket(`ws://${host}/ws`);
+        ws.binaryType = 'arraybuffer'; 
+
+        ws.onopen = () => {
+            document.getElementById('statusText').innerText = "CONECTADO! Pronto para medir.";
+            document.getElementById('statusText').style.background = "#d4edda";
+            document.getElementById('btnStart').disabled = false;
+        };
+
+        ws.onmessage = (event) => {
+            if (!isMeasuring || !(event.data instanceof ArrayBuffer)) return;
+            resetWatchdog();
+
+            const dataView = new DataView(event.data);
+            const packetType = dataView.getUint8(0); 
+            if (packetType === 1) handleADC(dataView);
+            else if (packetType === 2) handleAccel(dataView);
+        };
+
+        ws.onclose = () => {
+            document.getElementById('btnStart').disabled = true;
+            document.getElementById('statusText').innerText = "Desconectado.";
+            document.getElementById('statusText').style.background = "#f8d7da";
+        };
+    };
+
+    function resetWatchdog() {
+        clearTimeout(watchdogTimer);
+        watchdogTimer = setTimeout(finalizarMedicao, 800); 
+    }
+
+    function handleADC(v) {
+        for (let i = 1; i <= v.byteLength - 2; i += 2) {
+            let val = v.getUint16(i, true);
+            dadosADC.push(val);
+            contadorAdc++;
+            if (contadorAdc % DOWNSAMPLE_ADC === 0) {
+                let tempoSt = (contadorAdc / FREQ_ADC).toFixed(3);
+                cADC.data.datasets[0].data.push(val); cADC.data.labels.push(tempoSt);
+                if (cADC.data.datasets[0].data.length > MAX_POINTS_VISUAL) {
+                    cADC.data.datasets[0].data.shift(); cADC.data.labels.shift();
+                }
+            }
+        }
+    }
+
+    function handleAccel(v) {
+        const DIV_G_SCALE = 16384.0; 
+        for (let i = 1; i <= v.byteLength - 6; i += 6) {
+            let x = v.getInt16(i, true) / DIV_G_SCALE;
+            let y = v.getInt16(i + 2, true) / DIV_G_SCALE;
+            let z = v.getInt16(i + 4, true) / DIV_G_SCALE;
+            
+            contadorAccel++;
+            let t = contadorAccel / FREQ_ACCEL;
+            dadosAccel.push({x, y, z, t});
+
+            if (contadorAccel % DOWNSAMPLE_ACCEL === 0) {
+                let tempoSt = t.toFixed(3);
+                updateChart(cX, x, tempoSt); updateChart(cY, y, tempoSt); updateChart(cZ, z, tempoSt);
+            }
+        }
+    }
+
+    function updateChart(chart, val, labelText) {
+        chart.data.datasets[0].data.push(val); chart.data.labels.push(labelText);
+        if (chart.data.datasets[0].data.length > MAX_POINTS_VISUAL) { 
+            chart.data.datasets[0].data.shift(); chart.data.labels.shift();
+        }
+    }
+
+    setInterval(() => {
+        if (isMeasuring) {
+            cADC.update(); cX.update(); cY.update(); cZ.update();
+            document.getElementById('timer').innerText = `${(contadorAdc / FREQ_ADC).toFixed(1)} / ${tempoAlvoSegundos} s`;
+        }
+    }, 150);
+
+    document.getElementById('btnStart').onclick = () => {
+        tempoAlvoSegundos = parseFloat(document.getElementById('inputTempo').value) || 5;
+        dadosADC = []; dadosAccel = []; contadorAdc = 0; contadorAccel = 0;
+        
+        [cADC, cX, cY, cZ].forEach(c => { c.data.datasets[0].data = []; c.data.labels = []; c.update(); });
+        
+        isMeasuring = true;
+        document.getElementById('statusText').style.background = "#cce5ff";
+        document.getElementById('btnStart').disabled = true;
+        document.getElementById('btnAnalise').disabled = true;
+
+        ws.send(`START ${tempoAlvoSegundos}`); 
+        resetWatchdog();
+    };
+
+    function finalizarMedicao() {
+        isMeasuring = false; 
+        clearTimeout(watchdogTimer);
+        document.getElementById('timer').innerText = `${(contadorAdc / FREQ_ADC).toFixed(1)} / ${tempoAlvoSegundos} s`;
+        document.getElementById('statusText').innerText = `CONCLUÍDO! Gravadas ${contadorAccel} amostras de vibração.`;
+        document.getElementById('statusText').style.background = "#e2e3e5";
+        
+        document.getElementById('btnStart').disabled = false; 
+        document.getElementById('btnDownloadADC').disabled = false; 
+        document.getElementById('btnDownloadAccel').disabled = false;
+        document.getElementById('btnAnalise').disabled = false; 
+    }
+
+
+    // --- LÓGICA DE PROCESSAMENTO MATEMÁTICO (FFT) ---
+    function computeFFTNativo(real, imag) {
+        let n = real.length;
+        let p = Math.log2(n);
+        
+        for (let i = 0; i < n; i++) {
+            let rev = 0;
+            for (let j = 0; j < p; j++) {
+                rev = (rev << 1) | ((i >> j) & 1);
+            }
+            if (rev > i) {
+                let tempRe = real[i]; real[i] = real[rev]; real[rev] = tempRe;
+                let tempIm = imag[i]; imag[i] = imag[rev]; imag[rev] = tempIm;
+            }
+        }
+        
+        for (let size = 2; size <= n; size *= 2) {
+            let halfSize = size / 2;
+            let angleStep = -2 * Math.PI / size;
+            
+            for (let i = 0; i < n; i += size) {
+                let wRe = 1, wIm = 0;
+                let wpRe = Math.cos(angleStep), wpIm = Math.sin(angleStep);
+                
+                for (let j = 0; j < halfSize; j++) {
+                    let k = i + j;
+                    let m = k + halfSize;
+                    
+                    let tRe = wRe * real[m] - wIm * imag[m];
+                    let tIm = wRe * imag[m] + wIm * real[m];
+                    
+                    real[m] = real[k] - tRe;
+                    imag[m] = imag[k] - tIm;
+                    real[k] += tRe;
+                    imag[k] += tIm;
+                    
+                    let nextWRe = wRe * wpRe - wIm * wpIm;
+                    let nextWIm = wRe * wpIm + wIm * wpRe;
+                    wRe = nextWRe; wIm = nextWIm;
+                }
+            }
+        }
+    }
+
+    document.getElementById('btnAnalise').onclick = () => {
+        const eixo = document.getElementById('selectEixo').value; 
+        const rpm = parseFloat(document.getElementById('inputRPM').value) || 1800;
+        const selector = document.getElementById('selectEixo');
+        const nomeSinal = selector.options[selector.selectedIndex].text;
+        
+        let signalRaw;
+        let freqAmostragem;
+        let unidadeY;
+
+        // Lógica de seleção condicional entre ADC e Acelerômetro
+        if (eixo === 'adc') {
+            if (dadosADC.length === 0) { alert("Nenhum dado do ADC coletado!"); return; }
+            signalRaw = dadosADC; // O ADC é um vetor direto de números (0 a 4095)
+            freqAmostragem = FREQ_ADC;
+            unidadeY = "ADC Steps";
+        } else {
+            if (dadosAccel.length === 0) { alert("Nenhum dado do Acelerômetro coletado!"); return; }
+            signalRaw = dadosAccel.map(d => d[eixo]); // Extrai o eixo X, Y ou Z
+            freqAmostragem = FREQ_ACCEL;
+            unidadeY = "g";
+        }
+        
+        let N = Math.pow(2, Math.floor(Math.log2(signalRaw.length)));
+        if (N < 512) { alert("Amostragem muito curta para FFT válida (Mínimo 512 pontos)."); return; }
+        
+        let signal = signalRaw.slice(0, N);
+        const mean = signal.reduce((a, b) => a + b, 0) / N;
+        
+        let real = new Float32Array(N);
+        let imag = new Float32Array(N);
+
+        for(let i = 0; i < N; i++){
+            let valSemDC = signal[i] - mean;
+            real[i] = valSemDC * (0.5 * (1 - Math.cos((2 * Math.PI * i) / (N - 1))));
+            imag[i] = 0.0;
+        }
+        
+        computeFFTNativo(real, imag);
+        
+        let fftFreqs = [];
+        let fftAmps = [];
+        let maxAmp = 0;
+        let freqPico = 0;
+        
+        for(let i = 0; i < N/2; i++){
+            const mag = (4 / N) * Math.sqrt(real[i] * real[i] + imag[i] * imag[i]); 
+            const freq = i * (freqAmostragem / N); // A frequência agora respeita a fonte de dados
+            
+            if (freq > 1.0 && mag > maxAmp) {
+                maxAmp = mag;
+                freqPico = freq;
+            }
+            
+            fftFreqs.push(freq.toFixed(1));
+            fftAmps.push(mag);
+        }
+        
+        plotarFFT(fftFreqs, fftAmps, nomeSinal, unidadeY);
+        atualizarPainelInfo(freqPico, maxAmp, rpm, N, freqAmostragem, nomeSinal, unidadeY);
+    };
+
+    function plotarFFT(labels, dados, nomeSinal, unidadeY) {
+        const ctx = document.getElementById("fftChart");
+        if(fftChart) fftChart.destroy();
+
+        fftChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: `Espectro FFT (${nomeSinal})`,
+                    data: dados,
+                    borderColor: '#8e44ad',
+                    backgroundColor: 'rgba(142, 68, 173, 0.2)',
+                    borderWidth: 1.5,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: {
+                    x: { title: { display: true, text: 'Frequência (Hz)' }, ticks: { maxTicksLimit: 15 } },
+                    y: { title: { display: true, text: `Amplitude (${unidadeY})` }, beginAtZero: true }
+                }
+            }
+        });
+    }
+
+    function atualizarPainelInfo(freqPico, maxAmp, rpm, nPoints, freqAmostragem, nomeSinal, unidadeY) {
+        const freqRota = rpm / 60.0;
+        let ratio = freqPico / freqRota;
+        let harmStatus = "";
+        if (Math.abs(Math.round(ratio) - ratio) < 0.15 && Math.round(ratio) >= 1) {
+            harmStatus = `(Possível Harmônico ${Math.round(ratio)}X)`;
+        } else {
+            harmStatus = "(Não sincronizado com RPM)";
+        }
+
+        document.getElementById("resultadoInfo").innerHTML = `
+            Sinal Analisado: <b>${nomeSinal}</b><br>
+            Amostras Processadas (2^n): <b>${nPoints} pontos</b><br>
+            Resolução Espectral: <b>${(freqAmostragem / nPoints).toFixed(2)} Hz/bin</b><br><hr style="border-color:#333;">
+            Frequência Dominante (Pico): <b>${freqPico.toFixed(2)} Hz</b><br>
+            Amplitude Máxima: <b>${maxAmp.toFixed(4)} ${unidadeY}</b><br><br>
+            Frequência de Rotação (1X): <b>${freqRota.toFixed(2)} Hz</b> (${rpm} RPM)<br>
+            Diagnóstico Básico: <b style="color: #fdcb6e;">${harmStatus}</b>
+        `;
+    }
+
+    // --- FUNÇÕES DE DOWNLOAD CSV ---
+    function baixarArquivo(conteudo, nomeArquivo) {
+        let blob = new Blob([conteudo], {type: 'text/csv'}); let url = URL.createObjectURL(blob);
+        let a = document.createElement('a'); a.href = url; a.download = nomeArquivo; 
+        document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('btnDownloadADC').onclick = () => {
+        if (dadosADC.length === 0) return;
+        let csv = "Tempo_s,Valor_ADC\n" + dadosADC.map((val, idx) => `${((idx + 1) / FREQ_ADC).toFixed(6)},${val}`).join("\n");
+        baixarArquivo(csv, `telemetria_ADC_${new Date().getTime()}.csv`);
+    };
+
+    document.getElementById('btnDownloadAccel').onclick = () => {
+        if (dadosAccel.length === 0) return;
+        let csv = "Tempo_s,Eixo_X_g,Eixo_Y_g,Eixo_Z_g\n" + dadosAccel.map(d => `${d.t.toFixed(6)},${d.x.toFixed(4)},${d.y.toFixed(4)},${d.z.toFixed(4)}`).join("\n");
+        baixarArquivo(csv, `telemetria_ACCEL_${new Date().getTime()}.csv`);
+    };
+</script>
+</body>
+</html>

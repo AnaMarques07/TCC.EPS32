@@ -1,2 +1,0 @@
-source C:/esptcc/esp32tcc/build/bootloader/gdbinit/symbols
-source C:/esptcc/esp32tcc/build/bootloader/gdbinit/connect

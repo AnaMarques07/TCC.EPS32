@@ -1,425 +1,2064 @@
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Painel de Telemetria & Analisador FFT</title>
-    
-    <script src="/chart.min.js"></script>
-    
-    <style>
-        body { font-family: 'Segoe UI', sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
-        .container { max-width: 1400px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 100%; box-sizing: border-box; }
-        
-        h2 { text-align: center; color: #333; margin-top: 0; }
-        .section-title { border-bottom: 2px solid #ddd; padding-bottom: 10px; margin-top: 30px; color: #444; }
-        
-        .controls { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; background: #f8f9fa; padding: 15px; border-radius: 10px; border: 1px solid #ddd; }
-        button, select, input { padding: 10px 15px; font-size: 14px; font-weight: bold; border: 1px solid #ccc; border-radius: 6px; cursor: pointer; transition: 0.2s; }
-        
-        button { border: none; color: white; }
-        button:disabled { background: #ccc !important; cursor: not-allowed; }
-        
-        #btnConectar { background: #007bff; }
-        #btnStart { background: #28a745; }
-        #btnDownloadADC { background: #6f42c1; }
-        #btnDownloadAccel { background: #fd7e14; }
-        #btnAnalise { background: #dc3545; font-size: 16px; padding: 12px 25px; }
-        
-        .timer-display { font-family: monospace; font-size: 22px; font-weight: bold; color: #dc3545; min-width: 130px; text-align: center; }
-        .status-bar { text-align: center; font-size: 16px; padding: 8px; font-weight: bold; border-radius: 4px; margin-top: 10px; transition: 0.3s; background: #e2e3e5; }
-        
-        .grid-charts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-top: 20px; }
-        .chart-card { background: #fff; border: 1px solid #ddd; padding: 10px; border-radius: 8px; height: 280px; position: relative; }
-        
-        .analysis-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 15px; margin-top: 20px; }
-        .info-card { background: #1b2230; color: white; border-radius: 8px; padding: 20px; font-size: 16px; line-height: 1.8; }
-        .info-card b { color: #00b894; font-size: 18px;}
-        
-        @media (max-width: 900px) { .grid-charts, .analysis-grid { grid-template-columns: 1fr; } }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VibDash — Monitoramento de Vibração Industrial (ESP32)</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<script>window.module = {};</script>
+<script src="/chart.min.js"></script>
+<script src="/fft.min.js"></script>
+
+<style>
+/* ============================================================
+   VibDash — White-mode industrial monitoring theme
+   Typography: Sora (display) · Plus Jakarta Sans (body) · JetBrains Mono (data)
+   ============================================================ */
+:root{
+  /* Surface system */
+  --bg:#f4f6fa;
+  --surface:#ffffff;
+  --surface-2:#f8fafc;
+  --surface-3:#f1f5f9;
+  --border:#e4e9f2;
+  --border-strong:#cbd5e1;
+  --shadow-sm:0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.02);
+  --shadow-md:0 4px 16px rgba(15,23,42,.05), 0 1px 2px rgba(15,23,42,.04);
+  --shadow-lg:0 18px 40px -16px rgba(15,23,42,.18), 0 4px 12px rgba(15,23,42,.06);
+
+  /* Text */
+  --text:#0f172a;
+  --text-2:#334155;
+  --muted:#64748b;
+  --muted-2:#94a3b8;
+
+  /* Accents */
+  --accent:#0c7ec4;
+  --accent-soft:#e0f2fe;
+  --accent-deep:#075d96;
+
+  /* Status palette */
+  --ok:#16a34a;       --ok-bg:#ecfdf5;    --ok-border:#bbf7d0;
+  --warn:#d97706;     --warn-bg:#fffbeb;  --warn-border:#fde68a;
+  --crit:#dc2626;     --crit-bg:#fef2f2;  --crit-border:#fecaca;
+  --gray:#64748b;     --gray-bg:#f1f5f9;  --gray-border:#e2e8f0;
+  --info:#1d4ed8;     --info-bg:#eff6ff;  --info-border:#bfdbfe;
+
+  /* Axis colors */
+  --axis-x:#dc2626; --axis-y:#16a34a; --axis-z:#d97706; --axis-adc:#0c7ec4;
+
+  /* Type */
+  --font-display:'Sora','Plus Jakarta Sans',system-ui,sans-serif;
+  --font-sans:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-mono:'JetBrains Mono','SF Mono',Menlo,Consolas,monospace;
+
+  /* Radii */
+  --r-sm:6px; --r-md:10px; --r-lg:14px; --r-xl:20px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{min-height:100vh;display:flex;flex-direction:column}
+button,input,select{font-family:inherit}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#d4dbe7;border-radius:8px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb:hover{background:#a8b5c9}
+
+/* ------------ Topbar ------------ */
+.topbar{
+  position:sticky;top:0;z-index:30;
+  background:rgba(255,255,255,.92);backdrop-filter:saturate(180%) blur(12px);
+  border-bottom:1px solid var(--border);
+  padding:14px 28px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{
+  width:38px;height:38px;border-radius:10px;display:grid;place-items:center;
+  background:linear-gradient(135deg,#0c7ec4 0%,#075d96 100%);
+  box-shadow:0 6px 18px -6px rgba(12,126,196,.55);
+  position:relative;overflow:hidden;
+}
+.brand-mark::before{
+  content:"";position:absolute;inset:0;background:
+    repeating-linear-gradient(90deg,rgba(255,255,255,.15) 0 2px,transparent 2px 4px);
+  opacity:.4;
+}
+.brand-mark svg{position:relative;z-index:1}
+.brand-meta{display:flex;flex-direction:column;line-height:1.15}
+.brand-name{font-family:var(--font-display);font-weight:700;font-size:18px;letter-spacing:-.01em;color:var(--text)}
+.brand-sub{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.14em;font-weight:600;margin-top:2px}
+
+.topbar-divider{width:1px;height:28px;background:var(--border)}
+.topbar-attr{font-size:11px;color:var(--muted);line-height:1.3}
+.topbar-attr b{color:var(--text-2);font-weight:600}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.chip{
+  display:inline-flex;align-items:center;gap:8px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:999px;padding:6px 14px;font-size:12px;font-weight:600;color:var(--muted);
+  box-shadow:var(--shadow-sm);transition:all .2s ease;
+}
+.chip .led{width:8px;height:8px;border-radius:50%;background:var(--muted-2);position:relative}
+.chip .led::after{content:"";position:absolute;inset:-3px;border-radius:50%;background:currentColor;opacity:0;animation:pulse 2s infinite}
+.chip.ok{color:var(--ok);border-color:var(--ok-border);background:var(--ok-bg)}
+.chip.ok .led{background:var(--ok)}.chip.ok .led::after{opacity:.25}
+.chip.warn{color:var(--warn);border-color:var(--warn-border);background:var(--warn-bg)}
+.chip.warn .led{background:var(--warn)}.chip.warn .led::after{opacity:.3}
+.chip.crit{color:var(--crit);border-color:var(--crit-border);background:var(--crit-bg)}
+.chip.crit .led{background:var(--crit)}.chip.crit .led::after{opacity:.35;animation-duration:1s}
+.chip.info{color:var(--accent);border-color:var(--info-border);background:var(--info-bg)}
+.chip.info .led{background:var(--accent)}
+@keyframes pulse{0%{transform:scale(1);opacity:.25}70%{transform:scale(2);opacity:0}100%{opacity:0}}
+
+/* ------------ Controls ------------ */
+.controls{
+  background:var(--surface);border-bottom:1px solid var(--border);
+  padding:14px 28px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+}
+.ctrl-group{display:flex;align-items:center;gap:8px}
+.ctrl-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.controls input[type="number"],.controls select{
+  background:var(--surface);border:1px solid var(--border);color:var(--text);
+  border-radius:var(--r-sm);padding:8px 12px;font-family:var(--font-mono);font-size:13px;font-weight:500;min-width:80px;
+  transition:border-color .15s ease, box-shadow .15s ease;
+}
+.controls input:focus,.controls select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(12,126,196,.12)}
+.btn{
+  background:var(--surface);border:1px solid var(--border);color:var(--text);
+  border-radius:var(--r-sm);padding:9px 16px;font-weight:600;font-size:13px;cursor:pointer;
+  transition:all .15s ease;display:inline-flex;align-items:center;gap:6px;
+  box-shadow:var(--shadow-sm);
+}
+.btn:hover:not(:disabled){border-color:var(--border-strong);transform:translateY(-1px);box-shadow:var(--shadow-md)}
+.btn:active:not(:disabled){transform:translateY(0)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 18px -6px rgba(12,126,196,.55)}
+.btn.primary:hover:not(:disabled){background:var(--accent-deep);border-color:var(--accent-deep)}
+.btn.danger{background:var(--surface);border-color:var(--crit-border);color:var(--crit)}
+.btn.danger:hover:not(:disabled){background:var(--crit-bg)}
+.btn.ghost{background:transparent;box-shadow:none}
+.btn.ghost:hover:not(:disabled){background:var(--surface-3)}
+
+.timer{
+  font-family:var(--font-mono);font-size:15px;font-weight:600;color:var(--text);
+  padding:8px 14px;background:var(--surface-3);border:1px solid var(--border);
+  border-radius:var(--r-sm);min-width:130px;text-align:center;letter-spacing:.02em;
+}
+.timer.live{background:var(--ok-bg);border-color:var(--ok-border);color:var(--ok)}
+
+/* ------------ Layout ------------ */
+.dash{padding:24px 28px 32px;display:grid;gap:18px;grid-template-columns:repeat(12,1fr);flex:1}
+.col-12{grid-column:span 12}
+.col-8{grid-column:span 8}
+.col-7{grid-column:span 7}
+.col-6{grid-column:span 6}
+.col-5{grid-column:span 5}
+.col-4{grid-column:span 4}
+.col-3{grid-column:span 3}
+@media (max-width:1180px){.col-8,.col-7,.col-5,.col-4,.col-3{grid-column:span 12}.col-6{grid-column:span 12}}
+@media (max-width:780px){.dash{padding:16px 16px 24px}.topbar,.controls{padding:14px 16px}}
+
+.panel{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);
+  padding:20px;min-width:0;box-shadow:var(--shadow-sm);
+  display:flex;flex-direction:column;
+}
+.panel-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+.panel-title{display:flex;flex-direction:column;gap:2px;min-width:0}
+.panel-title h3{
+  margin:0;font-family:var(--font-display);font-weight:600;font-size:15px;color:var(--text);
+  letter-spacing:-.01em;display:flex;align-items:center;gap:8px;
+}
+.panel-title .sub{font-size:12px;color:var(--muted);font-weight:500}
+.panel-eyebrow{
+  font-size:10px;color:var(--muted-2);text-transform:uppercase;letter-spacing:.12em;font-weight:700;margin-bottom:6px;
+}
+
+/* ------------ Health Alert Card (hero) ------------ */
+.health-alert{
+  grid-column:span 12;position:relative;overflow:hidden;
+  border-radius:var(--r-xl);padding:28px 32px;
+  border:1px solid var(--border);background:var(--surface);
+  box-shadow:var(--shadow-md);
+  display:grid;grid-template-columns:auto 1fr auto;gap:28px;align-items:center;
+  transition:all .35s ease;
+}
+.health-alert::before{
+  content:"";position:absolute;inset:0;opacity:.7;pointer-events:none;
+  background:radial-gradient(900px 320px at 0% 0%, var(--ha-glow,rgba(148,163,184,.07)), transparent 70%);
+}
+.health-alert.ok{border-color:var(--ok-border);background:linear-gradient(135deg, var(--ok-bg) 0%, #fff 60%);--ha-glow:rgba(22,163,74,.12)}
+.health-alert.warn{border-color:var(--warn-border);background:linear-gradient(135deg, var(--warn-bg) 0%, #fff 60%);--ha-glow:rgba(217,119,6,.15)}
+.health-alert.crit{border-color:var(--crit-border);background:linear-gradient(135deg, var(--crit-bg) 0%, #fff 60%);--ha-glow:rgba(220,38,38,.18)}
+.health-alert.nodata,.health-alert.unknown{border-color:var(--gray-border);background:linear-gradient(135deg, var(--gray-bg) 0%, #fff 60%);--ha-glow:rgba(100,116,139,.1)}
+.health-alert.insufficient{border-color:var(--info-border);background:linear-gradient(135deg, var(--info-bg) 0%, #fff 60%);--ha-glow:rgba(29,78,216,.1)}
+
+.health-indicator{
+  position:relative;width:120px;height:120px;border-radius:50%;
+  background:var(--surface);border:8px solid var(--gray-border);
+  display:grid;place-items:center;
+  box-shadow:inset 0 2px 4px rgba(15,23,42,.04), 0 8px 24px -8px rgba(15,23,42,.15);
+  transition:all .4s ease;
+}
+.health-indicator::before{
+  content:"";position:absolute;inset:-18px;border-radius:50%;
+  border:2px solid var(--gray-border);opacity:.5;
+  animation:halo 3s ease-in-out infinite;
+}
+.health-alert.ok .health-indicator{border-color:var(--ok);background:radial-gradient(circle at 30% 30%, #fff 0%, var(--ok-bg) 100%)}
+.health-alert.ok .health-indicator::before{border-color:var(--ok)}
+.health-alert.warn .health-indicator{border-color:var(--warn);background:radial-gradient(circle at 30% 30%, #fff 0%, var(--warn-bg) 100%)}
+.health-alert.warn .health-indicator::before{border-color:var(--warn)}
+.health-alert.crit .health-indicator{border-color:var(--crit);background:radial-gradient(circle at 30% 30%, #fff 0%, var(--crit-bg) 100%)}
+.health-alert.crit .health-indicator::before{border-color:var(--crit);animation-duration:1.5s}
+.health-alert.insufficient .health-indicator{border-color:var(--info)}
+.health-alert.insufficient .health-indicator::before{border-color:var(--info)}
+@keyframes halo{0%,100%{transform:scale(1);opacity:.4}50%{transform:scale(1.06);opacity:.15}}
+
+.health-icon{font-family:var(--font-display);font-size:42px;font-weight:800;letter-spacing:-.04em;color:var(--gray)}
+.health-alert.ok .health-icon{color:var(--ok)}
+.health-alert.warn .health-icon{color:var(--warn)}
+.health-alert.crit .health-icon{color:var(--crit)}
+.health-alert.insufficient .health-icon{color:var(--info)}
+
+.health-content{display:flex;flex-direction:column;gap:6px;min-width:0;position:relative;z-index:1}
+.health-status-label{
+  font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.16em;color:var(--muted);
+  display:flex;align-items:center;gap:10px;
+}
+.health-status-label .iso-pill{
+  padding:2px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--border);
+  font-size:10px;letter-spacing:.1em;color:var(--text-2);
+}
+.health-title{
+  font-family:var(--font-display);font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.1;color:var(--text);
+}
+.health-alert.ok .health-title{color:var(--ok)}
+.health-alert.warn .health-title{color:var(--warn)}
+.health-alert.crit .health-title{color:var(--crit)}
+.health-message{font-size:14px;color:var(--text-2);max-width:62ch;margin-top:4px}
+
+.health-stats{display:flex;flex-direction:column;gap:10px;min-width:200px}
+.health-stat{
+  display:flex;flex-direction:column;gap:2px;background:rgba(255,255,255,.7);
+  border:1px solid var(--border);border-radius:var(--r-md);padding:10px 14px;backdrop-filter:blur(4px);
+}
+.health-stat .ls{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:700}
+.health-stat .vs{font-family:var(--font-mono);font-size:18px;font-weight:600;color:var(--text)}
+.health-stat .vs .u{font-size:11px;color:var(--muted);margin-left:4px;font-weight:500;font-family:var(--font-sans)}
+
+@media (max-width:900px){
+  .health-alert{grid-template-columns:1fr;text-align:center}
+  .health-indicator{margin:0 auto}
+  .health-stats{flex-direction:row;justify-content:center;flex-wrap:wrap}
+}
+
+/* ------------ Notices ------------ */
+.notice-stack{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.notice{
+  padding:10px 14px;border-radius:var(--r-md);font-size:12.5px;
+  display:none;align-items:flex-start;gap:10px;line-height:1.45;
+  border:1px solid;
+}
+.notice.show{display:flex}
+.notice .icon{flex:none;width:16px;height:16px;border-radius:4px;display:grid;place-items:center;font-weight:700;font-size:10px;color:#fff;margin-top:1px}
+.notice.warn{background:var(--warn-bg);border-color:var(--warn-border);color:#92400e}
+.notice.warn .icon{background:var(--warn)}
+.notice.crit{background:var(--crit-bg);border-color:var(--crit-border);color:#991b1b}
+.notice.crit .icon{background:var(--crit)}
+.notice.info{background:var(--info-bg);border-color:var(--info-border);color:#1e40af}
+.notice.info .icon{background:var(--info)}
+.notice code{font-family:var(--font-mono);font-size:11.5px;background:rgba(255,255,255,.6);padding:1px 6px;border-radius:4px;color:inherit}
+
+/* ------------ KPI Grid ------------ */
+.kpi-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+@media (max-width:1180px){.kpi-grid{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:780px){.kpi-grid{grid-template-columns:repeat(2,1fr)}}
+
+.kpi{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);
+  padding:14px;position:relative;overflow:hidden;
+  display:flex;flex-direction:column;gap:6px;min-height:108px;
+  transition:transform .15s ease, box-shadow .15s ease;
+}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--gray-border)}
+.kpi:hover{transform:translateY(-1px);box-shadow:var(--shadow-md)}
+.kpi .k-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.kpi .k-badge{font-size:9px;padding:1px 6px;background:var(--gray-bg);color:var(--muted);border-radius:4px;font-weight:600;letter-spacing:.04em;text-transform:none}
+.kpi .k-value{font-family:var(--font-mono);font-size:24px;font-weight:600;color:var(--text);letter-spacing:-.01em;line-height:1.1}
+.kpi .k-unit{font-size:12px;color:var(--muted);margin-left:4px;font-weight:500;font-family:var(--font-sans)}
+.kpi .k-hint{font-size:11px;color:var(--muted-2);margin-top:auto;line-height:1.3}
+.kpi.ok::before{background:var(--ok)}.kpi.ok .k-value{color:var(--ok)}
+.kpi.warn::before{background:var(--warn)}.kpi.warn .k-value{color:var(--warn)}
+.kpi.crit::before{background:var(--crit)}.kpi.crit .k-value{color:var(--crit)}
+.kpi.info::before{background:var(--accent)}
+.kpi.none .k-value{color:var(--muted-2)}
+
+/* ------------ Tabs / Segments ------------ */
+.seg{
+  display:inline-flex;background:var(--surface-3);border:1px solid var(--border);
+  border-radius:var(--r-sm);padding:3px;gap:2px;
+}
+.seg button{
+  padding:6px 12px;font-size:12px;font-weight:600;color:var(--muted);
+  border:none;background:transparent;border-radius:4px;cursor:pointer;font-family:var(--font-sans);
+  transition:all .15s ease;
+}
+.seg button:hover{color:var(--text)}
+.seg button.active{background:var(--surface);color:var(--accent);box-shadow:var(--shadow-sm)}
+
+/* ------------ Charts ------------ */
+.chart-box{position:relative;width:100%;height:320px}
+.chart-box.tall{height:380px}
+.chart-empty{
+  display:flex;align-items:center;justify-content:center;
+  color:var(--muted-2);font-size:13px;height:100%;text-align:center;padding:24px;
+  border:1.5px dashed var(--border);border-radius:var(--r-md);background:var(--surface-2);
+}
+
+.fft-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.fft-controls .seg-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.fft-controls input[type="number"]{
+  background:var(--surface);border:1px solid var(--border);color:var(--text);
+  border-radius:var(--r-sm);padding:6px 10px;font-family:var(--font-mono);font-size:12px;width:90px;
+}
+.fft-controls input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(12,126,196,.12)}
+.fft-meta{font-size:11px;color:var(--muted);font-family:var(--font-mono)}
+
+/* ------------ Peaks table ------------ */
+.peaks-wrap{overflow-x:auto;margin:0 -4px}
+table.peaks{width:100%;border-collapse:collapse;font-family:var(--font-mono);font-size:12.5px}
+table.peaks th,table.peaks td{text-align:right;padding:9px 10px;border-bottom:1px solid var(--border)}
+table.peaks th{
+  color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em;
+  font-family:var(--font-sans);font-weight:700;text-align:right;background:var(--surface-2);
+}
+table.peaks th:first-child,table.peaks td:first-child{text-align:left;padding-left:12px}
+table.peaks tbody tr{transition:background-color .12s ease}
+table.peaks tbody tr:hover{background:var(--surface-2)}
+table.peaks .tag{
+  display:inline-block;padding:2px 8px;border-radius:6px;font-size:10.5px;font-weight:600;
+  background:var(--info-bg);color:var(--accent);border:1px solid var(--info-border);
+  font-family:var(--font-sans);
+}
+table.peaks .empty{text-align:center;color:var(--muted-2);padding:32px;font-family:var(--font-sans)}
+
+/* ------------ Harmonics ------------ */
+.harm-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+@media (max-width:600px){.harm-grid{grid-template-columns:repeat(2,1fr)}}
+.harm{
+  background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md);
+  padding:14px 10px;text-align:center;position:relative;overflow:hidden;
+  transition:transform .15s ease, box-shadow .15s ease;
+}
+.harm:hover{transform:translateY(-1px);box-shadow:var(--shadow-sm)}
+.harm .h-name{font-family:var(--font-display);font-size:14px;color:var(--text);font-weight:700;letter-spacing:-.01em}
+.harm .h-freq{font-family:var(--font-mono);font-size:11px;color:var(--muted);margin-top:2px}
+.harm .h-val{font-family:var(--font-mono);font-size:17px;font-weight:600;margin-top:8px;color:var(--text);letter-spacing:-.01em}
+.harm .h-bar{height:5px;background:var(--surface-3);border-radius:3px;margin-top:10px;overflow:hidden}
+.harm .h-bar > div{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-deep));border-radius:3px;transition:width .35s ease}
+.harm.high{border-color:var(--warn-border);background:linear-gradient(180deg,#fff,var(--warn-bg))}
+.harm.high .h-val{color:var(--warn)}
+.harm.high .h-bar > div{background:linear-gradient(90deg,#fbbf24,var(--warn))}
+.harm.crit{border-color:var(--crit-border);background:linear-gradient(180deg,#fff,var(--crit-bg))}
+.harm.crit .h-val{color:var(--crit)}
+.harm.crit .h-bar > div{background:linear-gradient(90deg,#f87171,var(--crit))}
+.harm-foot{margin-top:14px;font-size:11px;color:var(--muted-2);line-height:1.5;padding-top:12px;border-top:1px dashed var(--border)}
+.harm-foot code{font-family:var(--font-mono);font-size:10.5px;background:var(--surface-3);padding:1px 5px;border-radius:4px;color:var(--text-2)}
+
+/* ------------ Diagnostics ------------ */
+.diag-list{display:flex;flex-direction:column;gap:10px}
+.diag{
+  background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--gray-border);
+  border-radius:var(--r-md);padding:14px 16px;display:flex;flex-direction:column;gap:8px;
+  transition:transform .15s ease, box-shadow .15s ease;
+}
+.diag:hover{box-shadow:var(--shadow-sm)}
+.diag.ok{border-left-color:var(--ok);background:linear-gradient(90deg,var(--ok-bg) 0%,var(--surface) 22%)}
+.diag.warn{border-left-color:var(--warn);background:linear-gradient(90deg,var(--warn-bg) 0%,var(--surface) 22%)}
+.diag.crit{border-left-color:var(--crit);background:linear-gradient(90deg,var(--crit-bg) 0%,var(--surface) 22%)}
+.diag.info{border-left-color:var(--info);background:linear-gradient(90deg,var(--info-bg) 0%,var(--surface) 22%)}
+.diag .d-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.diag .d-name{font-family:var(--font-display);font-weight:600;font-size:14px;color:var(--text);letter-spacing:-.01em}
+.diag .d-tags{display:flex;gap:6px;flex-wrap:wrap}
+.diag .d-sev{
+  font-size:10px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;
+  padding:3px 10px;border-radius:999px;background:var(--gray-bg);color:var(--muted);
+}
+.diag.ok .d-sev{background:var(--ok-bg);color:var(--ok)}
+.diag.warn .d-sev{background:var(--warn-bg);color:var(--warn)}
+.diag.crit .d-sev{background:var(--crit-bg);color:var(--crit)}
+.diag.info .d-sev{background:var(--info-bg);color:var(--accent)}
+.diag .d-conf{font-size:10px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--surface-3);color:var(--muted)}
+.diag .d-ev{font-size:13px;color:var(--text-2);line-height:1.5}
+.diag .d-tip{font-size:12.5px;color:var(--text-2);padding-top:8px;border-top:1px dashed var(--border);line-height:1.5}
+.diag .d-tip b{color:var(--accent);font-weight:600}
+.diag .d-miss{font-size:11.5px;color:var(--muted);font-style:italic}
+
+/* ------------ Configuration form ------------ */
+.cfg-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.cfg-grid .full{grid-column:1/-1}
+.cfg-field{display:flex;flex-direction:column;gap:4px}
+.cfg-field label{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:700}
+.cfg-field input,.cfg-field select{
+  background:var(--surface);border:1px solid var(--border);color:var(--text);
+  border-radius:var(--r-sm);padding:8px 10px;font-family:var(--font-mono);font-size:13px;
+  transition:border-color .15s ease, box-shadow .15s ease;
+}
+.cfg-field input:focus,.cfg-field select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(12,126,196,.12)}
+.cfg-field .field-hint{font-size:10.5px;color:var(--muted-2);margin-top:2px;line-height:1.35}
+.cfg-actions{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+
+.iso-thresholds{
+  background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md);
+  padding:12px;margin-top:6px;font-size:12px;color:var(--text-2);
+}
+.iso-thresholds .iso-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px dashed var(--border);gap:12px}
+.iso-thresholds .iso-row:last-child{border:none}
+.iso-thresholds .iso-row span:first-child{color:var(--muted);font-weight:500}
+.iso-thresholds .iso-row .text-mono{font-family:var(--font-mono);font-weight:600;color:var(--text);text-align:right}
+
+/* ------------ ISO Zone bar ------------ */
+.iso-zonebar{margin-top:8px}
+.iso-zonebar .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.iso-zonebar .header .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+.iso-zonebar .header .val{font-family:var(--font-mono);font-weight:600;color:var(--text)}
+.iso-zonebar .track{position:relative;height:42px;border-radius:var(--r-sm);overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border)}
+.iso-zonebar .track > div{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;font-size:10px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.1em;position:relative;text-align:center}
+.iso-zonebar .track .za{background:linear-gradient(180deg,#22c55e,#16a34a)}
+.iso-zonebar .track .zb{background:linear-gradient(180deg,#84cc16,#65a30d)}
+.iso-zonebar .track .zc{background:linear-gradient(180deg,#f59e0b,#d97706)}
+.iso-zonebar .track .zd{background:linear-gradient(180deg,#ef4444,#dc2626)}
+.iso-zonebar .track .marker{
+  position:absolute;top:-6px;bottom:-6px;width:3px;background:#0f172a;
+  box-shadow:0 0 0 1px #fff, 0 6px 12px rgba(15,23,42,.3);
+  z-index:2;border-radius:2px;transition:left .35s ease;
+}
+.iso-zonebar .track .marker::before{
+  content:"▼";position:absolute;top:-12px;left:50%;transform:translateX(-50%);
+  font-size:10px;color:#0f172a;
+}
+.iso-zonebar .scale{display:grid;grid-template-columns:repeat(4,1fr);font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-top:6px;text-align:right;padding-right:4px;gap:4px}
+.iso-zonebar .scale > div{padding:0 4px}
+
+/* ------------ History ------------ */
+.hist-list{display:flex;flex-direction:column;gap:8px;max-height:380px;overflow-y:auto;padding-right:4px}
+.hist-item{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);
+  padding:12px 14px;display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center;font-size:12.5px;
+  transition:background-color .15s ease, transform .15s ease;
+}
+.hist-item:hover{background:var(--surface-2)}
+.hist-item .ts{font-family:var(--font-mono);color:var(--muted);font-size:11.5px;white-space:nowrap}
+.hist-item .mid{display:flex;gap:14px;flex-wrap:wrap;color:var(--text-2)}
+.hist-item .mid span{color:var(--muted);font-weight:500}
+.hist-item .mid b{color:var(--text);font-family:var(--font-mono);margin-left:4px;font-weight:600}
+.hist-item .sev-pill{
+  font-size:10px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;
+  padding:3px 10px;border-radius:999px;background:var(--gray-bg);color:var(--muted);
+}
+.hist-item .sev-pill.ok{background:var(--ok-bg);color:var(--ok)}
+.hist-item .sev-pill.warn{background:var(--warn-bg);color:var(--warn)}
+.hist-item .sev-pill.crit{background:var(--crit-bg);color:var(--crit)}
+.hist-item button{
+  background:transparent;border:1px solid var(--border);color:var(--muted);
+  border-radius:var(--r-sm);padding:4px 10px;font-size:12px;cursor:pointer;
+  transition:all .15s ease;
+}
+.hist-item button:hover{color:var(--crit);border-color:var(--crit-border);background:var(--crit-bg)}
+.hist-empty{color:var(--muted-2);text-align:center;padding:32px;font-size:13px;background:var(--surface-2);border-radius:var(--r-md);border:1.5px dashed var(--border)}
+
+/* ------------ Footer ------------ */
+.footer{
+  margin-top:auto;background:var(--surface);border-top:1px solid var(--border);
+  padding:18px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+}
+.footer-disclaimer{font-size:11.5px;color:var(--muted);max-width:62ch;line-height:1.5}
+.footer-disclaimer b{color:var(--text-2);font-weight:600}
+.footer-attribution{font-size:11.5px;color:var(--muted-2);font-family:var(--font-display);font-weight:500;letter-spacing:.02em;white-space:nowrap}
+.footer-attribution b{color:var(--text-2);font-weight:600}
+@media (max-width:780px){.footer{padding:16px;text-align:center;justify-content:center}}
+
+/* utility */
+.flex-grow{flex:1}
+.text-muted{color:var(--muted)}
+.text-mono{font-family:var(--font-mono)}
+.spacer-sm{height:8px}
+.spacer-md{height:16px}
+.divider{height:1px;background:var(--border);margin:14px 0}
+</style>
 </head>
 <body>
 
-<div class="container">
-    <h2>Sistema Híbrido: Telemetria (Tempo Real) e Analisador FFT</h2>
-    <div id="statusText" class="status-bar">Aguardando Conexão WebSocket...</div>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" title="VibDash">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+        <path d="M2 12h3l2-7 4 14 3-9 2 5h6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="brand-meta">
+      <span class="brand-name">VibDash</span>
+      <span class="brand-sub">ESP32 · ISO-aligned monitoring</span>
+    </div>
+  </div>
 
-    <div class="controls" style="margin-top: 15px;">
-        <label>Tempo (s):</label>
-        <input type="number" id="inputTempo" value="5" step="1" min="1" style="width: 70px; text-align: center;">
-        
-        <button id="btnConectar">1. CONECTAR ESP32</button>
-        <button id="btnStart" disabled>2. INICIAR MEDIÇÃO</button>
-        
-        <div class="timer-display" id="timer">0.0 / 0 s</div>
-        
-        <button id="btnDownloadADC" disabled>↓ CSV ADC</button>
-        <button id="btnDownloadAccel" disabled>↓ CSV ACCEL</button>
+  <div class="topbar-divider"></div>
+  <div class="topbar-attr">
+    Análise de vibração industrial<br>
+    <b>Triagem alinhada a ISO 10816/20816</b>
+  </div>
+
+  <div class="chips">
+    <span class="chip" id="chipConn"><span class="led"></span><span id="chipConnText">desconectado</span></span>
+    <span class="chip" id="chipSensor"><span class="led"></span><span id="chipSensorText">sensor: —</span></span>
+    <span class="chip" id="chipMach"><span class="led"></span><span id="chipMachText">sem dados</span></span>
+  </div>
+</header>
+
+<section class="controls">
+  <div class="ctrl-group">
+    <span class="ctrl-label">Duração</span>
+    <input type="number" id="inpDur" value="5" min="1" max="60" step="1" style="width:78px">
+    <span class="ctrl-label" style="margin-left:2px">s</span>
+  </div>
+  <div class="ctrl-group">
+    <button class="btn primary" id="btnConnect">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M5 12h4l3-7 4 14 3-7h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Conectar ESP32
+    </button>
+    <button class="btn" id="btnStart" disabled>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      Iniciar Medição
+    </button>
+    <button class="btn ghost" id="btnReanalisar" disabled>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 1 0 3.3-6.96L3 8m0 0V3m0 5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Reanalisar
+    </button>
+  </div>
+  <div class="timer" id="timer">0.0 / 0.0 s</div>
+  <span class="flex-grow"></span>
+  <div class="ctrl-group">
+    <button class="btn ghost" id="btnDlAccel" disabled>↓ CSV Acelerômetro</button>
+    <button class="btn ghost" id="btnDlAdc" disabled>↓ CSV ADC</button>
+  </div>
+</section>
+
+<main class="dash">
+
+  <!-- ============ HERO: Health alert ============ -->
+  <section class="health-alert nodata" id="healthAlert">
+    <div class="health-indicator">
+      <div class="health-icon" id="healthIcon">—</div>
+    </div>
+    <div class="health-content">
+      <div class="health-status-label">
+        <span id="healthLabel">Aguardando medição</span>
+        <span class="iso-pill" id="healthIsoPill">ISO 10816 · zona —</span>
+      </div>
+      <div class="health-title" id="healthTitle">Sem dados</div>
+      <div class="health-message" id="healthMessage">Conecte ao ESP32 e inicie uma medição. A severidade do equipamento será classificada conforme as faixas da ISO 10816/20816 (Zonas A · B · C · D) usando velocidade RMS em mm/s.</div>
+    </div>
+    <div class="health-stats">
+      <div class="health-stat"><span class="ls">Vel. RMS</span><span class="vs" id="hsVel"></span></div>
+      <div class="health-stat"><span class="ls">Aceleração RMS</span><span class="vs" id="hsAcc"></span></div>
+      <div class="health-stat"><span class="ls">Freq. Dominante</span><span class="vs" id="hsFdom"></span></div>
+    </div>
+  </section>
+
+  <!-- ============ Notices ============ -->
+  <section class="col-12" style="padding:0;background:transparent;border:none;box-shadow:none">
+    <div class="notice-stack" id="notices">
+      <div class="notice info" id="noticeNoData"><span class="icon">i</span><span><b>Sem dados ainda.</b> Conecte ao ESP32 (rede <code>ESP32_Sensor_Vibracao</code>) e inicie a primeira medição.</span></div>
+      <div class="notice warn" id="noticeShort"><span class="icon">!</span><span><b>Amostragem curta:</b> FFT requer ao menos 512 pontos. Aumente a duração da medição.</span></div>
+      <div class="notice crit" id="noticeDisc"><span class="icon">!</span><span><b>Sensor LIS3DH ausente:</b> apenas dados do ADC recebidos. A classificação ISO usa o acelerômetro de 3 eixos.</span></div>
+      <div class="notice warn" id="noticeNoRpm"><span class="icon">?</span><span><b>RPM nominal não configurado:</b> harmônicas e 1X serão estimadas pela frequência dominante. Defina o RPM no painel de configuração para diagnóstico mais preciso.</span></div>
+      <div class="notice warn" id="noticeCustomMissing"><span class="icon">?</span><span><b>Perfil personalizado sem limites:</b> defina os limites de alerta/crítico em mm/s para habilitar a classificação ISO.</span></div>
+    </div>
+  </section>
+
+  <!-- ============ ISO Status + Machine summary ============ -->
+  <section class="panel col-7">
+    <div class="panel-header">
+      <div class="panel-title">
+        <div class="panel-eyebrow">Painel ISO 10816/20816</div>
+        <h3>Severidade por Velocidade RMS <span class="sub" id="isoSub">— mm/s</span></h3>
+      </div>
+      <span class="seg">
+        <button class="active" id="isoTagBtn">— perfil —</button>
+      </span>
     </div>
 
-    <div class="grid-charts">
-        <div class="chart-card"><canvas id="chartADC"></canvas></div>
-        <div class="chart-card"><canvas id="chartX"></canvas></div>
-        <div class="chart-card"><canvas id="chartY"></canvas></div>
-        <div class="chart-card"><canvas id="chartZ"></canvas></div>
+    <div class="iso-zonebar">
+      <div class="header">
+        <span class="lbl">Faixa atual</span>
+        <span class="val" id="isoCurrentVal">— mm/s</span>
+      </div>
+      <div class="track" id="isoTrack">
+        <div class="za">A · BOM</div>
+        <div class="zb">B · ACEITÁVEL</div>
+        <div class="zc">C · ATENÇÃO</div>
+        <div class="zd">D · CRÍTICO</div>
+        <div class="marker" id="isoMarker" style="left:0%;display:none"></div>
+      </div>
+      <div class="scale" id="isoScale">
+        <div>≤ —</div><div>≤ —</div><div>≤ —</div><div>&gt; —</div>
+      </div>
     </div>
 
-    <h3 class="section-title">Análise de Vibração (Pós-Processamento)</h3>
-    
-    <div class="controls">
-        <label>Sinal para FFT:</label>
-        <select id="selectEixo">
-            <option value="x">Acelerômetro - Eixo X</option>
-            <option value="y">Acelerômetro - Eixo Y</option>
-            <option value="z">Acelerômetro - Eixo Z</option>
-            <option value="adc">Sinal ADC (24kHz)</option>
+    <div class="divider"></div>
+
+    <div class="panel-eyebrow">Recomendação</div>
+    <div id="isoRecommendation" style="font-size:13.5px;color:var(--text-2);line-height:1.55">Aguardando dados de vibração para emitir recomendação alinhada a ISO.</div>
+  </section>
+
+  <section class="panel col-5">
+    <div class="panel-header">
+      <div class="panel-title">
+        <div class="panel-eyebrow">Configuração ativa</div>
+        <h3>Máquina &amp; Sensor</h3>
+      </div>
+    </div>
+    <div class="iso-thresholds">
+      <div class="iso-row"><span>Máquina</span><span class="text-mono" id="msName">—</span></div>
+      <div class="iso-row"><span>Classe / Suporte</span><span class="text-mono" id="msClass">—</span></div>
+      <div class="iso-row"><span>Ponto de medição</span><span class="text-mono" id="msPoint">—</span></div>
+      <div class="iso-row"><span>Eixo analisado</span><span class="text-mono" id="msAxis">—</span></div>
+      <div class="iso-row"><span>RPM nominal · 1X</span><span class="text-mono" id="msRpm">—</span></div>
+      <div class="iso-row"><span>Fs acelerômetro</span><span class="text-mono" id="msFsAcc">—</span></div>
+      <div class="iso-row"><span>Fs ADC</span><span class="text-mono" id="msFsAdc">—</span></div>
+    </div>
+  </section>
+
+  <!-- ============ KPI Grid ============ -->
+  <section class="panel col-12">
+    <div class="panel-header">
+      <div class="panel-title">
+        <div class="panel-eyebrow">Visão geral em tempo real</div>
+        <h3>Métricas de Vibração <span class="sub" id="kpiHint">aguardando primeira medição</span></h3>
+      </div>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi none" id="kpiVel"><div class="k-label">Velocidade RMS<span class="k-badge">ISO</span></div><div class="k-value">—<span class="k-unit">mm/s</span></div><div class="k-hint">classificador principal</div></div>
+      <div class="kpi none" id="kpiRMS"><div class="k-label">Aceleração RMS</div><div class="k-value">—<span class="k-unit">g</span></div><div class="k-hint">eixo —</div></div>
+      <div class="kpi none" id="kpiPeak"><div class="k-label">Pico</div><div class="k-value">—<span class="k-unit">g</span></div><div class="k-hint">|x| máx</div></div>
+      <div class="kpi none" id="kpiP2P"><div class="k-label">Pico a Pico</div><div class="k-value">—<span class="k-unit">g</span></div><div class="k-hint">máx − mín</div></div>
+      <div class="kpi none" id="kpiCrest"><div class="k-label">Fator de Crista</div><div class="k-value">—</div><div class="k-hint">pico / RMS</div></div>
+      <div class="kpi none" id="kpiFdom"><div class="k-label">Freq. Dominante</div><div class="k-value">—<span class="k-unit">Hz</span></div><div class="k-hint">— RPM</div></div>
+      <div class="kpi none" id="kpiHF"><div class="k-label">Energia HF</div><div class="k-value">—<span class="k-unit">%</span></div><div class="k-hint">&gt;5×1X (rolamentos)</div></div>
+      <div class="kpi none" id="kpiFs"><div class="k-label">Freq. Amostragem</div><div class="k-value">—<span class="k-unit">Hz</span></div><div class="k-hint">canal ativo</div></div>
+      <div class="kpi none" id="kpiSamp"><div class="k-label">Amostras</div><div class="k-value">—</div><div class="k-hint">accel / adc</div></div>
+      <div class="kpi none" id="kpiLast"><div class="k-label">Última Leitura</div><div class="k-value">—</div><div class="k-hint">—</div></div>
+      <div class="kpi none" id="kpiLink"><div class="k-label">Link ESP32</div><div class="k-value">—</div><div class="k-hint">192.168.4.1</div></div>
+      <div class="kpi none" id="kpiSeverity"><div class="k-label">Severidade<span class="k-badge">geral</span></div><div class="k-value">—</div><div class="k-hint">consolidada</div></div>
+    </div>
+  </section>
+
+  <!-- ============ Waveform ============ -->
+  <section class="panel col-7">
+    <div class="panel-header">
+      <div class="panel-title">
+        <div class="panel-eyebrow">Domínio do tempo</div>
+        <h3>Forma de Onda</h3>
+      </div>
+      <span class="seg" id="waveTabs">
+        <button class="active" data-axis="x">X</button>
+        <button data-axis="y">Y</button>
+        <button data-axis="z">Z</button>
+        <button data-axis="cmp">Comparar</button>
+        <button data-axis="adc">ADC</button>
+      </span>
+    </div>
+    <div class="chart-box tall"><canvas id="chartWave"></canvas></div>
+  </section>
+
+  <!-- ============ Harmonics ============ -->
+  <section class="panel col-5">
+    <div class="panel-header">
+      <div class="panel-title">
+        <div class="panel-eyebrow">Componentes síncronas</div>
+        <h3>Harmônicas <span class="sub" id="harmSub">— Hz (1X)</span></h3>
+      </div>
+    </div>
+    <div class="harm-grid" id="harmGrid">
+      <div class="harm" data-k="1"><div class="h-name">1X</div><div class="h-freq">—</div><div class="h-val">—</div><div class="h-bar"><div style="width:0%"></div></div></div>
+      <div class="harm" data-k="2"><div class="h-name">2X</div><div class="h-freq">—</div><div class="h-val">—</div><div class="h-bar"><div style="width:0%"></div></div></div>
+      <div class="harm" data-k="3"><div class="h-name">3X</div><div class="h-freq">—</div><div class="h-val">—</div><div class="h-bar"><div style="width:0%"></div></div></div>
+      <div class="harm" data-k="4"><div class="h-name">4X</div><div class="h-freq">—</div><div class="h-val">—</div><div class="h-bar"><div style="width:0%"></div></div></div>
+      <div class="harm" data-k="5"><div class="h-name">5X</div><div class="h-freq">—</div><div class="h-val">—</div><div class="h-bar"><div style="width:0%"></div></div></div>
+    </div>
+    <div class="harm-foot">Tolerância ±10% do bin esperado. Razões <code>k·1X</code> destacadas em laranja/vermelho quando ultrapassam 60% / 100% da amplitude 1X — possível padrão de desalinhamento (2X) ou folga (múltiplas harmônicas).</div>
+  </section>
+
+  <!-- ============ FFT ============ -->
+  <section class="panel col-8">
+    <div class="panel-header">
+      <div class="panel-title">
+        <div class="panel-eyebrow">Domínio da frequência</div>
+        <h3>Espectro FFT <span class="sub" id="fftSub">—</span></h3>
+      </div>
+    </div>
+    <div class="fft-controls">
+      <span class="seg-label">Escala</span>
+      <span class="seg" id="segScale">
+        <button data-v="lin" class="active">Linear</button>
+        <button data-v="log">Log (dB)</button>
+      </span>
+      <span class="seg-label" style="margin-left:8px">F<sub>máx</sub></span>
+      <input type="number" id="inpFmax" value="0" step="50" placeholder="auto"> <span class="text-muted" style="font-size:11px">Hz</span>
+      <span class="flex-grow"></span>
+      <span class="fft-meta" id="fftMeta">—</span>
+    </div>
+    <div class="chart-box"><canvas id="chartFFT"></canvas></div>
+  </section>
+
+  <!-- ============ Peaks ============ -->
+  <section class="panel col-4">
+    <div class="panel-header">
+      <div class="panel-title">
+        <div class="panel-eyebrow">Top 8 picos</div>
+        <h3>Maiores Picos</h3>
+      </div>
+    </div>
+    <div class="peaks-wrap">
+      <table class="peaks">
+        <thead><tr><th>#</th><th>Frequência</th><th>Amplitude</th><th>k·1X</th></tr></thead>
+        <tbody id="peaksBody"><tr><td colspan="4" class="empty">sem análise</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ Diagnostics ============ -->
+  <section class="panel col-8">
+    <div class="panel-header">
+      <div class="panel-title">
+        <div class="panel-eyebrow">Análise baseada em evidências</div>
+        <h3>Diagnóstico de Possíveis Falhas <span class="sub">heurísticas — não substitui analista qualificado</span></h3>
+      </div>
+    </div>
+    <div class="diag-list" id="diagList">
+      <div class="diag info">
+        <div class="d-head"><span class="d-name">Aguardando análise</span><div class="d-tags"><span class="d-sev">—</span></div></div>
+        <div class="d-ev">Execute uma medição para gerar diagnósticos baseados em RMS, espectro FFT e harmônicas.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Configuration ============ -->
+  <section class="panel col-4">
+    <div class="panel-header">
+      <div class="panel-title">
+        <div class="panel-eyebrow">Setup ISO 10816 / 20816</div>
+        <h3>Configuração da Máquina</h3>
+      </div>
+    </div>
+    <div class="cfg-grid">
+      <div class="cfg-field full">
+        <label>Nome da Máquina</label>
+        <input type="text" id="cfgName" placeholder="Ex.: Bomba de água B-101">
+      </div>
+      <div class="cfg-field">
+        <label>Tipo de Máquina</label>
+        <select id="cfgType">
+          <option value="motor">Motor elétrico</option>
+          <option value="bomba">Bomba</option>
+          <option value="ventilador">Ventilador</option>
+          <option value="compressor">Compressor</option>
+          <option value="reducao">Caixa de redução</option>
+          <option value="generico">Genérica / Bancada</option>
         </select>
-        
-        <label style="margin-left: 15px;">RPM da Máquina:</label>
-        <input type="number" id="inputRPM" value="1800" step="10" style="width: 100px; text-align: center;">
-        
-        <button id="btnAnalise" disabled style="margin-left: 20px;">3. GERAR ESPECTRO FFT</button>
+      </div>
+      <div class="cfg-field">
+        <label>Ponto de Medição</label>
+        <select id="cfgPoint">
+          <option value="mancal_acoplamento">Mancal (acoplamento)</option>
+          <option value="mancal_oposto">Mancal (oposto)</option>
+          <option value="carcaça">Carcaça</option>
+          <option value="base">Base / pé</option>
+          <option value="custom">Outro / personalizado</option>
+        </select>
+      </div>
+      <div class="cfg-field full">
+        <label>Perfil ISO (classe da máquina + suporte)</label>
+        <select id="cfgProfile">
+          <option value="class1_small">Classe I — Pequenas máquinas (≤15 kW)</option>
+          <option value="class2_medium">Classe II — Médio porte (15–75 kW)</option>
+          <option value="class3_largeRigid">Classe III — Grandes / base rígida</option>
+          <option value="class4_largeFlex">Classe IV — Grandes / base flexível</option>
+          <option value="custom">Perfil personalizado</option>
+        </select>
+        <div class="field-hint">Limites alinhados a ISO 10816-1 / ISO 20816-1 — orientativos. Confirme com norma específica do seu equipamento.</div>
+      </div>
+      <div class="cfg-field">
+        <label>RPM Nominal</label>
+        <input type="number" id="cfgRpm" value="1800" min="0" step="10">
+      </div>
+      <div class="cfg-field">
+        <label>Eixo de Análise</label>
+        <select id="cfgAxis">
+          <option value="auto">Auto (maior RMS)</option>
+          <option value="x">X — Horizontal</option>
+          <option value="y">Y — Axial</option>
+          <option value="z">Z — Vertical</option>
+          <option value="adc">ADC (24 kHz)</option>
+        </select>
+      </div>
+      <div class="cfg-field">
+        <label>Fs Acelerômetro (Hz)</label>
+        <input type="number" id="cfgFsAcc" value="5376" step="1">
+      </div>
+      <div class="cfg-field">
+        <label>Fs ADC (Hz)</label>
+        <input type="number" id="cfgFsAdc" value="24000" step="100">
+      </div>
+      <div class="cfg-field">
+        <label>N amostras FFT</label>
+        <select id="cfgN">
+          <option value="auto">Auto (maior 2ⁿ)</option>
+          <option value="1024">1024</option><option value="2048">2048</option>
+          <option value="4096">4096</option><option value="8192">8192</option>
+          <option value="16384">16384</option>
+        </select>
+      </div>
+      <div class="cfg-field">
+        <label>Escala (LIS3DH)</label>
+        <select id="cfgScale">
+          <option value="32768">±2 g (HR · 16384/g)</option>
+          <option value="8000">±4 g (LP · 8000/g) — firmware atual</option>
+          <option value="4000">±8 g (LP · 4000/g)</option>
+        </select>
+      </div>
+      <div class="cfg-field">
+        <label>Alerta — Vel. (mm/s)</label>
+        <input type="number" id="cfgAlertV" value="2.8" step="0.1">
+        <div class="field-hint" id="hintAlertV">limite B→C do perfil</div>
+      </div>
+      <div class="cfg-field">
+        <label>Crítico — Vel. (mm/s)</label>
+        <input type="number" id="cfgCritV" value="7.1" step="0.1">
+        <div class="field-hint" id="hintCritV">limite C→D do perfil</div>
+      </div>
+      <div class="cfg-field">
+        <label>Alerta — RMS (g)</label>
+        <input type="number" id="cfgAlertG" value="0.4" step="0.05">
+      </div>
+      <div class="cfg-field">
+        <label>Crítico — RMS (g)</label>
+        <input type="number" id="cfgCritG" value="1.0" step="0.05">
+      </div>
+      <div class="cfg-actions full">
+        <button class="btn primary" id="btnSaveCfg">Salvar configuração</button>
+        <button class="btn ghost" id="btnResetCfg">Restaurar padrões</button>
+      </div>
     </div>
+  </section>
 
-    <div class="analysis-grid">
-        <div class="chart-card" style="height: 350px;"><canvas id="fftChart"></canvas></div>
-        <div class="info-card" id="resultadoInfo">
-            Aguardando execução da análise FFT...<br><br>
-            Execute uma medição primeiro, selecione o sinal desejado e clique em "Gerar Espectro FFT".
-        </div>
+  <!-- ============ History ============ -->
+  <section class="panel col-12">
+    <div class="panel-header">
+      <div class="panel-title">
+        <div class="panel-eyebrow">Tendência</div>
+        <h3>Histórico de Medições <span class="sub">armazenamento local · últimas 50</span></h3>
+      </div>
+      <div class="ctrl-group">
+        <button class="btn ghost" id="btnExportHist">↓ Exportar JSON</button>
+        <button class="btn danger" id="btnClearHist">Limpar Histórico</button>
+      </div>
     </div>
-</div>
+    <div class="hist-list" id="histList"><div class="hist-empty">Nenhuma medição salva ainda.</div></div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="footer-disclaimer">
+    <b>Aviso técnico:</b> Este painel oferece <b>triagem alinhada a ISO 10816 / 20816</b> com base em velocidade RMS estimada por integração espectral. Não constitui relatório certificado. O diagnóstico final deve ser confirmado por analista de vibração qualificado, com instrumentação e setup de medição validados conforme a norma aplicável ao equipamento.
+  </div>
+  <div class="footer-attribution">
+    Elaborado por <b>Ana Clara Marques</b>
+  </div>
+</footer>
 
 <script>
-    // --- INICIALIZAÇÃO DOS GRÁFICOS (Chart.js) ---
-    Chart.defaults.animation = false;
-    Chart.defaults.elements.line.tension = 0;
-    Chart.defaults.elements.point.radius = 0;
+/* ============================================================
+   VibDash · Dashboard ISO-aligned de análise de vibração
+   Firmware ESP32: WS binário
+     0x01 = ADC @ 24 kHz (uint16 LE, 12-bit)
+     0x02 = LIS3DH @ ~5.376 kHz (int16 LE × 3 eixos)
+   ============================================================ */
+const FFTLib = window.module.exports;
 
-    function createChart(id, label, color, min, max, xAxisLabel) {
-        return new Chart(document.getElementById(id), {
-            type: 'line',
-            data: { labels: [], datasets: [{ label, data: [], borderColor: color, borderWidth: 1.5, fill: false }] },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                scales: { 
-                    y: { suggestedMin: min, suggestedMax: max }, 
-                    x: { display: true, title: { display: true, text: xAxisLabel }, ticks: { maxTicksLimit: 8 } } 
-                },
-            }
-        });
+/* ============================================================
+   ISO 10816-1 / 20816-1 — perfis de severidade por velocidade RMS
+   (mm/s). Os valores são orientativos e amplamente adotados:
+     Classe I  (pequenas, ≤15 kW)              A 0.71 · B 1.80 · C 4.50 · D >4.50
+     Classe II (médias, 15–75 kW)              A 1.12 · B 2.80 · C 7.10 · D >7.10
+     Classe III(grandes, base rígida)          A 1.80 · B 4.50 · C 11.2 · D >11.20
+     Classe IV (grandes, base flexível)        A 2.80 · B 7.10 · C 18.0 · D >18.00
+   Mapeamento para status do produto:
+     A/B → OK · C → Atenção · D → Crítico
+   ============================================================ */
+const ISO_PROFILES = {
+  class1_small:      { code:'I',   name:'Classe I — Pequenas máquinas',           support:'rígida ou flexível', A:0.71, B:1.80, C:4.50 },
+  class2_medium:     { code:'II',  name:'Classe II — Médio porte',                support:'rígida ou flexível', A:1.12, B:2.80, C:7.10 },
+  class3_largeRigid: { code:'III', name:'Classe III — Grandes / base rígida',     support:'rígida',             A:1.80, B:4.50, C:11.20 },
+  class4_largeFlex:  { code:'IV',  name:'Classe IV — Grandes / base flexível',    support:'flexível',           A:2.80, B:7.10, C:18.00 },
+  custom:            { code:'·',   name:'Perfil personalizado',                   support:'definido pelo usuário', A:null, B:null, C:null },
+};
+function zoneFromVelocity(v, profile){
+  if (v == null || !isFinite(v)) return null;
+  if (profile.A == null) return null;
+  if (v <= profile.A) return 'A';
+  if (v <= profile.B) return 'B';
+  if (v <= profile.C) return 'C';
+  return 'D';
+}
+const ZONE_TO_SEV = { A:'ok', B:'ok', C:'warn', D:'crit' };
+const ZONE_DESCRIPTION = {
+  A: 'Zona A · BOM — nova máquina ou em ótimas condições, dentro da faixa aceitável continuamente.',
+  B: 'Zona B · ACEITÁVEL — operação contínua tolerável sem restrições.',
+  C: 'Zona C · ATENÇÃO — operação insatisfatória. Vibração só por tempo limitado até intervenção corretiva.',
+  D: 'Zona D · CRÍTICO — vibração suficiente para causar danos. Parar e inspecionar o equipamento.',
+};
+const ZONE_RECOMMENDATION = {
+  A: 'Manter monitoramento periódico no intervalo de rotina (ex.: mensal/trimestral).',
+  B: 'Manter monitoramento periódico. Não há indicação de manutenção corretiva imediata.',
+  C: 'Programar intervenção. Aumente a frequência de monitoramento. Investigue tendência e possíveis causas (desbalanceamento, desalinhamento, folga).',
+  D: 'Parar e inspecionar o equipamento. Risco de falha estrutural. Acionar manutenção corretiva.',
+};
+
+/* ---------------- DSP ---------------- */
+const DSP = (() => {
+  const mean = a => a.reduce((s,v)=>s+v,0) / (a.length||1);
+  const rms = a => { if(!a.length) return 0; let s=0; for(const v of a) s+=v*v; return Math.sqrt(s/a.length); };
+  const peakAbs = a => { let m=0; for(const v of a){ const x=Math.abs(v); if(x>m) m=x; } return m; };
+  const peakToPeak = a => { if(!a.length) return 0; let mn=Infinity,mx=-Infinity; for(const v of a){ if(v<mn)mn=v; if(v>mx)mx=v; } return mx-mn; };
+  const removeDC = a => { const m=mean(a); return a.map(v=>v-m); };
+  const nextPow2Below = n => { let p=1; while(p*2<=n) p*=2; return p; };
+
+  function hannWindow(N){
+    const w = new Float32Array(N);
+    for(let i=0;i<N;i++) w[i] = 0.5*(1-Math.cos((2*Math.PI*i)/(N-1)));
+    return w;
+  }
+
+  function runFFT(signal, fs){
+    const N = nextPow2Below(signal.length);
+    if (N < 256) return null;
+    const sig = signal.slice(0, N);
+    const m = mean(sig);
+    const w = hannWindow(N);
+    const sumW = w.reduce((s,v)=>s+v,0);
+    const winGain = sumW / N;
+
+    const fft = new FFTLib(N);
+    const data = new Float64Array(N);
+    for(let i=0;i<N;i++) data[i] = (sig[i]-m) * w[i];
+    const out = fft.createComplexArray();
+    fft.realTransform(out, data);
+    fft.completeSpectrum(out);
+
+    const half = N>>1;
+    const freqs = new Float32Array(half);
+    const mags = new Float32Array(half);
+    const norm = 2 / (N * winGain);
+    for(let i=0;i<half;i++){
+      const re = out[2*i], im = out[2*i+1];
+      freqs[i] = i * fs / N;
+      mags[i] = Math.sqrt(re*re + im*im) * norm;
+    }
+    if (mags.length) mags[0] *= 0.5;
+    return { freqs, mags, N, fs, binHz: fs/N };
+  }
+
+  function dominantFreq(freqs, mags, minHz=1){
+    let maxA=0, idx=-1;
+    for(let i=1;i<mags.length;i++){
+      if (freqs[i] < minHz) continue;
+      if (mags[i] > maxA){ maxA = mags[i]; idx = i; }
+    }
+    return idx<0 ? null : { freq: freqs[idx], amp: maxA, idx };
+  }
+
+  function findPeaks(freqs, mags, count=5, minHz=1, minProm=0){
+    const peaks = [];
+    for(let i=2;i<mags.length-2;i++){
+      if (freqs[i] < minHz) continue;
+      const a = mags[i];
+      if (a > mags[i-1] && a > mags[i+1] && a > mags[i-2] && a > mags[i+2]){
+        const local = Math.max(mags[i-2], mags[i+2]);
+        const prom = a - local;
+        if (prom >= minProm) peaks.push({ freq: freqs[i], amp: a, idx: i, prom });
+      }
+    }
+    peaks.sort((x,y)=>y.amp-x.amp);
+    return peaks.slice(0, count);
+  }
+
+  function findHarmonics(freqs, mags, fund, count=5, tolFrac=0.10){
+    if (!fund || fund<=0) return [];
+    const result = [];
+    for(let k=1;k<=count;k++){
+      const fTarget = fund * k;
+      const tol = Math.max(fund * tolFrac, freqs[1]||1);
+      let bestA=0, bestF=fTarget, bestIdx=-1;
+      for(let i=1;i<freqs.length;i++){
+        const f = freqs[i];
+        if (f < fTarget - tol) continue;
+        if (f > fTarget + tol) break;
+        if (mags[i] > bestA){ bestA = mags[i]; bestF = f; bestIdx = i; }
+      }
+      result.push({ k, fTarget, fActual: bestF, amp: bestA, idx: bestIdx });
+    }
+    return result;
+  }
+
+  function bandEnergy(freqs, mags, f1, f2){
+    let s = 0;
+    for(let i=0;i<freqs.length;i++){
+      if (freqs[i] >= f1 && freqs[i] <= f2) s += mags[i]*mags[i];
+    }
+    return Math.sqrt(s);
+  }
+
+  // Velocidade RMS em mm/s — integração espectral: v(f)=a(f)/(2πf).
+  // Parseval (sum of squares / 2) e high-pass em fHighPass (default 2 Hz).
+  function velocityRMS(freqs, mags, fHighPass=2){
+    const G_TO_MS2 = 9.80665;
+    let sumSq = 0;
+    for(let i=1;i<freqs.length;i++){
+      const f = freqs[i];
+      if (f < fHighPass) continue;
+      const v_peak_m_s = (mags[i]*G_TO_MS2) / (2*Math.PI*f);
+      sumSq += v_peak_m_s * v_peak_m_s;
+    }
+    return Math.sqrt(sumSq/2) * 1000;
+  }
+
+  return { mean, rms, peakAbs, peakToPeak, removeDC, nextPow2Below, runFFT, dominantFreq, findPeaks, findHarmonics, bandEnergy, velocityRMS };
+})();
+
+/* ---------------- Diagnóstico baseado em evidências ---------------- */
+const DIAG = (() => {
+  function analyze(ctx){
+    const { rmsG, crest, harms, peaks, fund, totalEnergy, hfEnergy, vRms, zone, profile, limits, rpmSet } = ctx;
+    const out = [];
+
+    if (vRms != null && zone){
+      const sev = ZONE_TO_SEV[zone];
+      out.push({
+        name:`Severidade ISO — Zona ${zone}`,
+        severity:sev,
+        confidence:'média',
+        evidence:`Velocidade RMS estimada por integração espectral = ${vRms.toFixed(2)} mm/s. Perfil: ${profile.name} (limites A≤${profile.A} · B≤${profile.B} · C≤${profile.C} mm/s).`,
+        suggestion: ZONE_RECOMMENDATION[zone],
+        missing: 'integração de velocidade em sinal calibrado e/ou medição direta de velocidade aumentariam a confiança.',
+      });
+    } else if (vRms == null) {
+      out.push({
+        name:'Severidade ISO indeterminada',
+        severity:'info',
+        confidence:'—',
+        evidence:'Velocidade RMS em mm/s não pôde ser calculada — entrada disponível não é aceleração ou FFT insuficiente.',
+        suggestion:'Selecione um eixo do acelerômetro e aumente a duração da medição.',
+        missing:'sinal de aceleração no acelerômetro de 3 eixos (Fs ≥ 1 kHz) com duração ≥ 2 s.'
+      });
+    } else if (!zone) {
+      out.push({
+        name:'Severidade ISO não classificada',
+        severity:'info',
+        confidence:'—',
+        evidence:`Velocidade RMS = ${vRms.toFixed(2)} mm/s, mas o perfil "${profile.name}" não tem limites definidos.`,
+        suggestion:'Defina limites A/B/C no perfil personalizado, ou selecione uma classe ISO (I–IV).',
+        missing:'limites de zona configurados.'
+      });
     }
 
-    const cADC = createChart('chartADC', 'ADC 24kHz (Amostragem Rápida)', '#007bff', 0, 4096, 'Tempo (s)');
-    const cX = createChart('chartX', 'Vibração Eixo X (g)', '#dc3545', -2.0, 2.0, 'Tempo (s)');
-    const cY = createChart('chartY', 'Vibração Eixo Y (g)', '#28a745', -2.0, 2.0, 'Tempo (s)');
-    const cZ = createChart('chartZ', 'Vibração Eixo Z (g)', '#ffc107', -2.0, 2.0, 'Tempo (s)');
-    
-    let fftChart = null;
+    if (!harms || !harms.length || !rpmSet){
+      out.push({
+        name:'Análise harmônica indisponível',
+        severity:'info',
+        confidence:'—',
+        evidence: rpmSet
+          ? 'Não foi possível identificar harmônicas significativas (ou 1X não dominante).'
+          : 'RPM nominal não definido — harmônicas estimadas pela frequência dominante apenas.',
+        suggestion:'Defina o RPM nominal no painel de configuração para diagnóstico harmônico preciso.',
+        missing:'RPM nominal real da máquina.'
+      });
+      return out;
+    }
 
-    // --- VARIÁVEIS GLOBAIS DE DADOS ---
-    const FREQ_ADC = 24000.0;
-    const FREQ_ACCEL = 5376.0; 
-    
-    let ws;
-    let isMeasuring = false;
-    let watchdogTimer = null;
-    
-    let dadosADC = []; 
-    let dadosAccel = []; 
-    
-    let tempoAlvoSegundos = 0;
-    let contadorAdc = 0; 
-    let contadorAccel = 0;
+    const a1 = harms[0].amp;
+    const a2 = harms[1]?.amp || 0;
+    const a3 = harms[2]?.amp || 0;
+    const harmSum = harms.reduce((s,h)=>s+h.amp,0);
 
-    const DOWNSAMPLE_ADC = 240;      
-    const DOWNSAMPLE_ACCEL = 53;     
-    const MAX_POINTS_VISUAL = 101; 
+    if (a1>0 && (a1/(harmSum||1) >= 0.55) && (a2 === 0 || a1 >= 2*a2)){
+      const sev = (zone === 'D' || (rmsG > limits.critG)) ? 'crit'
+               : (zone === 'C' || rmsG > limits.alertG) ? 'warn' : 'ok';
+      out.push({
+        name:'Possível desbalanceamento',
+        severity:sev,
+        confidence:'alta',
+        evidence:`1X dominante (${a1.toFixed(3)} g) ≫ 2X (${a2.toFixed(3)} g) · 1X concentra ${(a1/(harmSum||1)*100).toFixed(0)}% da energia harmônica.`,
+        suggestion:'Verificar fixação do rotor, montagem do disco/impulsor, presença de massa desbalanceada. Considerar balanceamento estático/dinâmico em campo.',
+        missing:'medição em pelo menos 2 pontos radiais e medição axial para confirmar.'
+      });
+    }
 
-    // --- LÓGICA DO WEBSOCKET E TELEMETRIA ---
-    document.getElementById('btnConectar').onclick = () => {
-        document.getElementById('statusText').innerText = "Conectando ao ESP32...";
-        const host = window.location.hostname || "192.168.4.1"; 
-        ws = new WebSocket(`ws://${host}/ws`);
-        ws.binaryType = 'arraybuffer'; 
+    if (a1>0 && a2 >= 0.5*a1 && a2 >= a3){
+      const sev = a2 >= a1 ? 'crit' : 'warn';
+      out.push({
+        name:'Possível desalinhamento',
+        severity:sev,
+        confidence:'alta',
+        evidence:`2X relevante (${a2.toFixed(3)} g) = ${(a2/a1*100).toFixed(0)}% de 1X — padrão típico de desalinhamento angular/paralelo.`,
+        suggestion:'Verificar acoplamentos, paralelismo entre eixos, base e mancais. Conferir alinhamento (relógios comparadores ou laser).',
+        missing:'medição axial e radial nos dois mancais para diferenciar angular vs. paralelo.'
+      });
+    }
 
-        ws.onopen = () => {
-            document.getElementById('statusText').innerText = "CONECTADO! Pronto para medir.";
-            document.getElementById('statusText').style.background = "#d4edda";
-            document.getElementById('btnStart').disabled = false;
-        };
+    const strongHarms = harms.filter(h=>h.k>1 && h.amp > 0.2*a1).length;
+    if (a1>0 && strongHarms >= 3){
+      out.push({
+        name:'Possível folga mecânica',
+        severity:'warn',
+        confidence:'média',
+        evidence:`${strongHarms} harmônicas (2X..5X) acima de 20% de 1X — espectro "rico" típico de folgas / fixação inadequada.`,
+        suggestion:'Inspecionar parafusos, chumbadores, fixações de mancais, ajustes de rolamento. Reapertar e remedir.',
+        missing:'inspeção visual e medição em fase para localizar folga (estrutural vs. interna).'
+      });
+    }
 
-        ws.onmessage = (event) => {
-            if (!isMeasuring || !(event.data instanceof ArrayBuffer)) return;
-            resetWatchdog();
+    if (hfEnergy>0 && totalEnergy>0 && (hfEnergy/totalEnergy) > 0.25){
+      const sev = (hfEnergy/totalEnergy) > 0.5 ? 'crit' : 'warn';
+      out.push({
+        name:'Possível defeito de rolamento',
+        severity:sev,
+        confidence:'média',
+        evidence:`Energia em alta frequência (>5×1X até Nyquist) responde por ${(hfEnergy/totalEnergy*100).toFixed(0)}% do total.`,
+        suggestion:'Inspecionar rolamentos: ruído, temperatura, lubrificação. Análise de envelope (BPFO/BPFI/BSF/FTF) recomendada com taxa de amostragem maior.',
+        missing:'geometria do rolamento (BPFO/BPFI/BSF/FTF) e demodulação de envelope para confirmar.'
+      });
+    }
 
-            const dataView = new DataView(event.data);
-            const packetType = dataView.getUint8(0); 
-            if (packetType === 1) handleADC(dataView);
-            else if (packetType === 2) handleAccel(dataView);
-        };
+    if (crest > 4){
+      const sev = crest > 6 ? 'crit' : 'warn';
+      out.push({
+        name:'Possível impacto/choque',
+        severity:sev,
+        confidence:'média',
+        evidence:`Fator de crista = ${crest.toFixed(2)} (limite ${sev==='crit'?6:4}) — indica picos transientes/impulsivos no sinal.`,
+        suggestion:'Procurar contato metal-metal, dentes quebrados de engrenagem, falha pontual de rolamento, eixo trincado.',
+        missing:'tempo de amostragem maior e análise estatística (kurtosis) para distinguir impacto periódico.'
+      });
+    }
 
-        ws.onclose = () => {
-            document.getElementById('btnStart').disabled = true;
-            document.getElementById('statusText').innerText = "Desconectado.";
-            document.getElementById('statusText').style.background = "#f8d7da";
-        };
+    const nonSync = peaks.find(p=>{
+      if (!fund) return false;
+      const ratio = p.freq/fund;
+      const nearInt = Math.abs(ratio - Math.round(ratio)) < 0.10 && Math.round(ratio)>=1;
+      return !nearInt;
+    });
+    if (nonSync && nonSync.amp > 0.5*a1 && a1>0){
+      out.push({
+        name:'Componente não-síncrona',
+        severity:'warn',
+        confidence:'baixa',
+        evidence:`Pico em ${nonSync.freq.toFixed(1)} Hz (${(nonSync.amp/a1*100).toFixed(0)}% de 1X) não coincide com harmônica de RPM.`,
+        suggestion:'Verificar fontes externas: motor próximo, ressonância estrutural, frequência de rede 50/60 Hz, passagem de pás/dentes (BPF).',
+        missing:'identificação do número de pás/dentes e medição com máquina parada para isolar a fonte.'
+      });
+    }
+
+    const hasFault = out.some(d => !d.name.startsWith('Severidade') && !d.name.startsWith('Análise'));
+    if (!hasFault){
+      out.push({
+        name:'Sem anomalias detectadas',
+        severity:'ok',
+        confidence:'média',
+        evidence:`RMS aceleração = ${rmsG.toFixed(3)} g · fator de crista = ${crest.toFixed(2)} · 1X domina sem padrões anômalos.`,
+        suggestion:'Manter monitoramento periódico conforme rotina.',
+        missing:'tendência histórica de múltiplas medições para confirmar estabilidade.'
+      });
+    }
+    return out;
+  }
+
+  function worstSeverity(diags){
+    const rank = { ok:1, warn:2, crit:3, info:0, none:0 };
+    let best = 0, sev = 'none';
+    for(const d of diags){ if ((rank[d.severity]||0) > best){ best = rank[d.severity]; sev = d.severity; } }
+    return sev;
+  }
+  return { analyze, worstSeverity };
+})();
+
+/* ---------------- Configuração (localStorage) ---------------- */
+const CFG = (() => {
+  const KEY = 'vibdash_cfg_v2';
+  const DEFAULTS = {
+    name:'Equipamento sem nome',
+    type:'motor',
+    point:'mancal_acoplamento',
+    profile:'class2_medium',
+    rpm:1800,
+    axis:'auto',
+    fsAcc:5376,
+    fsAdc:24000,
+    N:'auto',
+    scale:8000,  // ±4g LP, conforme firmware atual (CTRL_REG4=0x10, LPen=1)
+    alertG:0.4, critG:1.0,
+    alertV:2.8, critV:7.1,
+  };
+  function load(){
+    try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY)||'{}')); }
+    catch { return { ...DEFAULTS }; }
+  }
+  function save(c){ localStorage.setItem(KEY, JSON.stringify(c)); }
+  function reset(){ localStorage.removeItem(KEY); return { ...DEFAULTS }; }
+  return { load, save, reset, DEFAULTS };
+})();
+
+/* ---------------- Histórico (localStorage) ---------------- */
+const HIST = (() => {
+  const KEY = 'vibdash_history_v2'; const LIMIT = 50;
+  function load(){ try { return JSON.parse(localStorage.getItem(KEY)||'[]'); } catch { return []; } }
+  function save(arr){ localStorage.setItem(KEY, JSON.stringify(arr.slice(-LIMIT))); }
+  function push(entry){ const arr = load(); arr.push(entry); save(arr); return arr; }
+  function clear(){ localStorage.removeItem(KEY); }
+  return { load, save, push, clear, LIMIT };
+})();
+
+/* ---------------- State ---------------- */
+const state = {
+  ws:null, isConnected:false, isMeasuring:false, measureStart:0, targetSec:5, watchdog:null, lastDataAt:null,
+  dadosADC:[], dadosAccel:[], contAdc:0, contAcc:0,
+  cfg: CFG.load(), waveAxis:'x', fftScale:'lin', lastAnalysis:null,
+};
+
+/* ---------------- Charts (white-mode palette) ---------------- */
+Chart.defaults.animation = false;
+Chart.defaults.elements.line.tension = 0;
+Chart.defaults.elements.point.radius = 0;
+Chart.defaults.color = '#64748b';
+Chart.defaults.borderColor = '#e4e9f2';
+Chart.defaults.font.family = "'Plus Jakarta Sans', system-ui, sans-serif";
+
+const COLOR = {
+  x:'#dc2626', y:'#16a34a', z:'#d97706', adc:'#0c7ec4',
+  fft:'#0c7ec4', fftFill:'rgba(12,126,196,0.12)',
+};
+
+const waveChart = new Chart(document.getElementById('chartWave'), {
+  type:'line',
+  data:{ labels:[], datasets:[] },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{
+      legend:{ display:true, position:'top', align:'end', labels:{ boxWidth:10, boxHeight:10, padding:14, font:{ size:11, weight:'600' } } },
+      tooltip:{ backgroundColor:'#0f172a', titleColor:'#fff', bodyColor:'#cbd5e1', cornerRadius:6, padding:10 }
+    },
+    scales:{
+      x:{ title:{ display:true, text:'Tempo (s)', color:'#64748b', font:{ size:11, weight:'600' } }, ticks:{ maxTicksLimit:10, color:'#94a3b8' }, grid:{ color:'#f1f5f9' } },
+      y:{ title:{ display:true, text:'Aceleração (g)', color:'#64748b', font:{ size:11, weight:'600' } }, ticks:{ color:'#94a3b8' }, grid:{ color:'#f1f5f9' } },
+    }
+  }
+});
+const fftChart = new Chart(document.getElementById('chartFFT'), {
+  type:'line',
+  data:{ labels:[], datasets:[{ label:'Espectro', data:[], borderColor:COLOR.fft, backgroundColor:COLOR.fftFill, borderWidth:1.4, fill:true }] },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{
+      legend:{ display:false },
+      tooltip:{ backgroundColor:'#0f172a', titleColor:'#fff', bodyColor:'#cbd5e1', cornerRadius:6, padding:10 }
+    },
+    scales:{
+      x:{ title:{ display:true, text:'Frequência (Hz)', color:'#64748b', font:{ size:11, weight:'600' } }, ticks:{ maxTicksLimit:14, color:'#94a3b8' }, grid:{ color:'#f1f5f9' } },
+      y:{ title:{ display:true, text:'Amplitude', color:'#64748b', font:{ size:11, weight:'600' } }, ticks:{ color:'#94a3b8' }, grid:{ color:'#f1f5f9' }, beginAtZero:true },
+    }
+  }
+});
+
+/* ---------------- DOM-safe helpers ---------------- */
+function renderValueWithUnit(el, value, unit){
+  el.textContent = '';
+  el.appendChild(document.createTextNode(String(value)));
+  if (unit){
+    const u = document.createElement('span'); u.className = 'u';
+    u.textContent = unit;
+    el.appendChild(u);
+  }
+}
+function setKpi(id, value, unit, sev, hint){
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('ok','warn','crit','none','info');
+  el.classList.add(sev || 'none');
+  const vEl = el.querySelector('.k-value');
+  vEl.textContent = '';
+  vEl.appendChild(document.createTextNode(String(value)));
+  if (unit){
+    const u = document.createElement('span'); u.className = 'k-unit'; u.textContent = unit;
+    vEl.appendChild(u);
+  }
+  if (hint != null){
+    const h = el.querySelector('.k-hint');
+    if (h) h.textContent = hint;
+  }
+}
+function severityFromG(rms){
+  const a = +state.cfg.alertG, c = +state.cfg.critG;
+  if (rms >= c) return 'crit';
+  if (rms >= a) return 'warn';
+  return 'ok';
+}
+function severityFromV(vRms){
+  const a = +state.cfg.alertV, c = +state.cfg.critV;
+  if (vRms >= c) return 'crit';
+  if (vRms >= a) return 'warn';
+  return 'ok';
+}
+
+/* ---------------- Health alert renderer ---------------- */
+const HEALTH_PRESETS = {
+  ok:           { icon:'✓', label:'Equipamento OK',          title:'Equipamento OK' },
+  warn:         { icon:'!',      label:'Atenção',                  title:'Próximo da falha' },
+  crit:         { icon:'×', label:'Crítico',                  title:'Manutenção requerida' },
+  nodata:       { icon:'—', label:'Sem dados',                title:'Aguardando medição' },
+  insufficient: { icon:'∿', label:'Dados insuficientes',      title:'Amostragem insuficiente' },
+  unknown:      { icon:'?',      label:'Indeterminado',            title:'Classificação ISO indeterminada' },
+};
+function setHealth(status, opts={}){
+  const root = document.getElementById('healthAlert');
+  const icon = document.getElementById('healthIcon');
+  const label = document.getElementById('healthLabel');
+  const title = document.getElementById('healthTitle');
+  const msg = document.getElementById('healthMessage');
+  const isoPill = document.getElementById('healthIsoPill');
+  const preset = HEALTH_PRESETS[status] || HEALTH_PRESETS.nodata;
+
+  root.className = 'health-alert ' + status;
+  icon.textContent = preset.icon;
+  label.textContent = opts.label || preset.label;
+  title.textContent = opts.title || preset.title;
+  msg.textContent = opts.message || '';
+  isoPill.textContent = opts.isoPill || 'ISO 10816 · zona —';
+
+  const vel = document.getElementById('hsVel');
+  const acc = document.getElementById('hsAcc');
+  const fdom = document.getElementById('hsFdom');
+  renderValueWithUnit(vel,  (opts.vRms != null && isFinite(opts.vRms)) ? opts.vRms.toFixed(2) : '—', 'mm/s');
+  renderValueWithUnit(acc,  (opts.aRms != null && isFinite(opts.aRms)) ? opts.aRms.toFixed(3) : '—', 'g');
+  renderValueWithUnit(fdom, (opts.fdom != null && isFinite(opts.fdom)) ? opts.fdom.toFixed(1) : '—', 'Hz');
+}
+
+/* ---------------- ISO panel renderer ---------------- */
+function renderISOPanel(vRms, profile, zone){
+  const sub = document.getElementById('isoSub');
+  const cur = document.getElementById('isoCurrentVal');
+  const marker = document.getElementById('isoMarker');
+  const scale = document.getElementById('isoScale');
+  const rec = document.getElementById('isoRecommendation');
+  const tag = document.getElementById('isoTagBtn');
+
+  tag.textContent = profile.name + (profile.code !== '·' ? ` · ${profile.code}` : '');
+  sub.textContent = profile.A != null ? `A≤${profile.A} · B≤${profile.B} · C≤${profile.C} mm/s` : 'perfil personalizado · defina limites';
+
+  if (vRms == null){
+    cur.textContent = '— mm/s';
+    marker.style.display = 'none';
+    rec.textContent = 'Aguardando dados de vibração para emitir recomendação alinhada a ISO.';
+  } else {
+    cur.textContent = `${vRms.toFixed(2)} mm/s${zone ? ' · Zona ' + zone : ''}`;
+    if (zone && profile.A != null){
+      const maxScale = profile.C * 2;
+      const pct = Math.min(100, (vRms / maxScale) * 100);
+      marker.style.display = 'block';
+      marker.style.left = `${pct}%`;
+    } else {
+      marker.style.display = 'none';
+    }
+    rec.textContent = zone ? ZONE_DESCRIPTION[zone] + ' ' + ZONE_RECOMMENDATION[zone]
+                            : 'Velocidade calculada, mas o perfil "Personalizado" não possui limites — defina A/B/C para classificação ISO.';
+  }
+
+  // Repopulate scale labels (DOM-safe)
+  scale.textContent = '';
+  const labels = profile.A != null
+    ? [`≤ ${profile.A}`, `≤ ${profile.B}`, `≤ ${profile.C}`, `> ${profile.C}`]
+    : ['—','—','—','—'];
+  labels.forEach(t => { const d = document.createElement('div'); d.textContent = t; scale.appendChild(d); });
+}
+
+function renderMachineSummary(){
+  const c = state.cfg;
+  const p = ISO_PROFILES[c.profile] || ISO_PROFILES.custom;
+  const pointLabels = { mancal_acoplamento:'Mancal (acoplamento)', mancal_oposto:'Mancal (oposto)', carcaça:'Carcaça', base:'Base / pé', custom:'Personalizado' };
+  document.getElementById('msName').textContent = c.name || '—';
+  document.getElementById('msClass').textContent = `${p.code} · ${p.support}`;
+  document.getElementById('msPoint').textContent = pointLabels[c.point] || '—';
+  document.getElementById('msAxis').textContent = c.axis === 'auto' ? 'Auto (maior RMS)' : c.axis.toUpperCase();
+  document.getElementById('msRpm').textContent = c.rpm>0 ? `${c.rpm} rpm · ${(c.rpm/60).toFixed(2)} Hz` : 'não definido';
+  document.getElementById('msFsAcc').textContent = `${c.fsAcc} Hz`;
+  document.getElementById('msFsAdc').textContent = `${c.fsAdc} Hz`;
+}
+
+/* ---------------- Chips ---------------- */
+function setConn(state_){
+  const c = document.getElementById('chipConn');
+  const t = document.getElementById('chipConnText');
+  c.className = 'chip ' + (state_==='ok'?'ok':state_==='crit'?'crit':state_==='warn'?'warn':'');
+  t.textContent = state_==='ok'?'conectado':state_==='warn'?'aguardando':'desconectado';
+  setKpi('kpiLink', state_==='ok'?'OK':'OFF', null, state_==='ok'?'ok':'crit', state_==='ok'?'192.168.4.1 · /ws':'sem socket');
+}
+function setSensor(ok){
+  const c = document.getElementById('chipSensor');
+  const t = document.getElementById('chipSensorText');
+  c.className = 'chip ' + (ok?'ok':'warn');
+  t.textContent = ok ? 'sensor: LIS3DH ok' : 'sensor: aguardando';
+}
+function setMachineChip(status){
+  const c = document.getElementById('chipMach');
+  const t = document.getElementById('chipMachText');
+  c.className = 'chip ' + (status==='ok'?'ok':status==='warn'?'warn':status==='crit'?'crit':'');
+  t.textContent = status==='ok'?'normal':status==='warn'?'atenção':status==='crit'?'crítico':status==='insufficient'?'insuficiente':'sem dados';
+}
+
+/* ---------------- WebSocket ---------------- */
+document.getElementById('btnConnect').onclick = () => connect();
+function connect(){
+  setConn('warn');
+  const host = window.location.hostname || '192.168.4.1';
+  try { state.ws = new WebSocket(`ws://${host}/ws`); } catch(e){ setConn('crit'); return; }
+  state.ws.binaryType = 'arraybuffer';
+  state.ws.onopen = () => {
+    state.isConnected = true; setConn('ok');
+    document.getElementById('btnStart').disabled = false;
+    document.getElementById('noticeNoData').classList.add('show');
+  };
+  state.ws.onclose = () => {
+    state.isConnected = false; setConn('crit');
+    document.getElementById('btnStart').disabled = true;
+    if (state.isMeasuring) finalizarMedicao(true);
+  };
+  state.ws.onerror = () => setConn('crit');
+  state.ws.onmessage = (ev) => {
+    if (!(ev.data instanceof ArrayBuffer)) return;
+    state.lastDataAt = Date.now();
+    if (state.isMeasuring) resetWatchdog();
+    const dv = new DataView(ev.data);
+    const type = dv.getUint8(0);
+    if (type === 0x01) handleADC(dv);
+    else if (type === 0x02) handleAccel(dv);
+  };
+}
+function resetWatchdog(){
+  clearTimeout(state.watchdog);
+  state.watchdog = setTimeout(()=>finalizarMedicao(false), 1200);
+}
+function handleAccel(dv){
+  const scale = +state.cfg.scale || 8000;
+  for(let i=1;i<=dv.byteLength-6;i+=6){
+    const x = dv.getInt16(i,   true) / scale;
+    const y = dv.getInt16(i+2, true) / scale;
+    const z = dv.getInt16(i+4, true) / scale;
+    state.contAcc++;
+    state.dadosAccel.push({ x, y, z, t: state.contAcc / state.cfg.fsAcc });
+  }
+}
+function handleADC(dv){
+  for(let i=1;i<=dv.byteLength-2;i+=2){
+    state.dadosADC.push(dv.getUint16(i, true));
+    state.contAdc++;
+  }
+}
+
+document.getElementById('btnStart').onclick = () => {
+  const dur = Math.max(1, parseFloat(document.getElementById('inpDur').value)||5);
+  state.targetSec = dur;
+  state.dadosADC = []; state.dadosAccel = []; state.contAdc = 0; state.contAcc = 0;
+  state.lastAnalysis = null;
+  state.measureStart = Date.now();
+  state.isMeasuring = true;
+
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnReanalisar').disabled = true;
+  document.getElementById('btnDlAccel').disabled = true;
+  document.getElementById('btnDlAdc').disabled = true;
+  document.getElementById('timer').classList.add('live');
+  document.getElementById('noticeNoData').classList.remove('show');
+
+  state.ws.send(`START ${dur}`);
+  resetWatchdog();
+};
+
+function finalizarMedicao(forced){
+  if (!state.isMeasuring) return;
+  state.isMeasuring = false;
+  clearTimeout(state.watchdog);
+
+  document.getElementById('btnStart').disabled = !state.isConnected;
+  document.getElementById('btnDlAccel').disabled = state.dadosAccel.length === 0;
+  document.getElementById('btnDlAdc').disabled = state.dadosADC.length === 0;
+  document.getElementById('btnReanalisar').disabled = state.dadosAccel.length === 0 && state.dadosADC.length === 0;
+  document.getElementById('timer').classList.remove('live');
+
+  setSensor(state.dadosAccel.length > 0);
+  document.getElementById('noticeDisc').classList.toggle('show', state.dadosAccel.length === 0 && state.dadosADC.length > 0);
+
+  if (state.dadosAccel.length === 0 && state.dadosADC.length === 0){
+    setHealth('nodata', { message:'A medição não recebeu dados. Verifique conexão WebSocket e o sensor LIS3DH.' });
+    return;
+  }
+  runAnalysis(true);
+}
+
+/* ---------------- Real-time loop ---------------- */
+function refreshLive(){
+  if (state.isMeasuring){
+    const elapsed = (Date.now() - state.measureStart)/1000;
+    document.getElementById('timer').textContent = `${Math.min(elapsed, state.targetSec).toFixed(1)} / ${state.targetSec.toFixed(1)} s`;
+    setKpi('kpiSamp', `${state.contAcc} / ${state.contAdc}`, null, 'info', 'accel / adc');
+    redrawWaveform({ live:true });
+    const slice = livePerAxisSlice();
+    if (slice && slice.length > 64){
+      const rms = DSP.rms(DSP.removeDC(slice));
+      const pk = DSP.peakAbs(DSP.removeDC(slice));
+      const p2 = DSP.peakToPeak(slice);
+      const crest = rms>0 ? pk/rms : 0;
+      const sev = severityFromG(rms);
+      setKpi('kpiRMS',   rms.toFixed(3), 'g', sev, `eixo ${pickAxisLabelLive()} · janela 1 s`);
+      setKpi('kpiPeak',  pk.toFixed(3),  'g', sev, '|x| máx');
+      setKpi('kpiP2P',   p2.toFixed(3),  'g', sev, 'máx − mín');
+      setKpi('kpiCrest', crest.toFixed(2), null, crest>4?'warn':'ok', 'pico / RMS');
+    }
+  } else if (state.contAcc + state.contAdc > 0){
+    document.getElementById('timer').textContent = `${(state.dadosAccel.length/state.cfg.fsAcc).toFixed(1)} / ${state.targetSec.toFixed(1)} s`;
+  }
+  if (state.lastDataAt){
+    const dt = Math.round((Date.now() - state.lastDataAt)/1000);
+    setKpi('kpiLast', dt<2?'agora':`${dt}s`, null, dt<3?'ok':'warn', new Date(state.lastDataAt).toLocaleTimeString());
+  }
+}
+setInterval(refreshLive, 180);
+
+function pickAxisLabelLive(){
+  if (state.cfg.axis === 'auto') return pickAutoAxisLive().toUpperCase();
+  return state.cfg.axis.toUpperCase();
+}
+function livePerAxisSlice(){
+  const axis = state.cfg.axis === 'auto' ? pickAutoAxisLive() : state.cfg.axis;
+  if (axis === 'adc'){
+    const n = Math.min(state.dadosADC.length, Math.round(state.cfg.fsAdc));
+    return n>0 ? state.dadosADC.slice(-n).map(v=>(v-2048)/2048) : null;
+  }
+  const n = Math.min(state.dadosAccel.length, Math.round(state.cfg.fsAcc));
+  if (n<32) return null;
+  return state.dadosAccel.slice(-n).map(d=>d[axis]);
+}
+function pickAutoAxisLive(){
+  if (state.dadosAccel.length < 32) return 'z';
+  const n = Math.min(state.dadosAccel.length, 512);
+  const tail = state.dadosAccel.slice(-n);
+  const rms = { x:0, y:0, z:0 };
+  for(const k of ['x','y','z']){
+    const m = tail.reduce((s,d)=>s+d[k],0)/n;
+    let s=0; for(const d of tail){ const v=d[k]-m; s+=v*v; }
+    rms[k] = Math.sqrt(s/n);
+  }
+  return rms.x>=rms.y && rms.x>=rms.z ? 'x' : rms.y>=rms.z ? 'y' : 'z';
+}
+
+/* ---------------- Waveform ---------------- */
+function downsample(arr, target){
+  if (arr.length <= target) return { data: arr.slice(), step: 1 };
+  const step = Math.ceil(arr.length/target);
+  const out = []; for(let i=0;i<arr.length;i+=step) out.push(arr[i]);
+  return { data: out, step };
+}
+function redrawWaveform(opts={}){
+  const axis = state.waveAxis;
+  const ds = waveChart.data.datasets;
+  ds.length = 0;
+  let labels = [];
+  const targetPts = opts.live ? 240 : 800;
+
+  if (axis === 'adc'){
+    if (!state.dadosADC.length){ waveChart.update('none'); return; }
+    const { data, step } = downsample(state.dadosADC, targetPts);
+    labels = data.map((_,i)=>((i*step)/state.cfg.fsAdc).toFixed(3));
+    ds.push({ label:'ADC (steps)', data, borderColor:COLOR.adc, borderWidth:1.4, fill:false });
+    waveChart.options.scales.y.title.text = 'ADC (0..4095)';
+  } else if (axis === 'cmp'){
+    if (!state.dadosAccel.length){ waveChart.update('none'); return; }
+    const len = state.dadosAccel.length;
+    const step = Math.max(1, Math.ceil(len/targetPts));
+    const xs=[],ys=[],zs=[],ls=[];
+    for(let i=0;i<len;i+=step){ const d=state.dadosAccel[i]; xs.push(d.x); ys.push(d.y); zs.push(d.z); ls.push(d.t.toFixed(3)); }
+    labels = ls;
+    ds.push({ label:'X', data:xs, borderColor:COLOR.x, borderWidth:1.2, fill:false });
+    ds.push({ label:'Y', data:ys, borderColor:COLOR.y, borderWidth:1.2, fill:false });
+    ds.push({ label:'Z', data:zs, borderColor:COLOR.z, borderWidth:1.2, fill:false });
+    waveChart.options.scales.y.title.text = 'Aceleração (g)';
+  } else {
+    if (!state.dadosAccel.length){ waveChart.update('none'); return; }
+    const series = state.dadosAccel.map(d=>d[axis]);
+    const { data, step } = downsample(series, targetPts);
+    labels = data.map((_,i)=>((i*step)/state.cfg.fsAcc).toFixed(3));
+    ds.push({ label:`Eixo ${axis.toUpperCase()} (g)`, data, borderColor:COLOR[axis], borderWidth:1.4, fill:false });
+    waveChart.options.scales.y.title.text = 'Aceleração (g)';
+  }
+  waveChart.data.labels = labels;
+  waveChart.update('none');
+}
+document.getElementById('waveTabs').addEventListener('click', (e)=>{
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#waveTabs button').forEach(t=>t.classList.remove('active'));
+  b.classList.add('active');
+  state.waveAxis = b.dataset.axis;
+  redrawWaveform();
+});
+
+/* ---------------- Analysis ---------------- */
+function chooseAxisForAnalysis(){
+  if (state.cfg.axis !== 'auto') return state.cfg.axis;
+  if (!state.dadosAccel.length) return 'adc';
+  const rmsv = { x:0, y:0, z:0 };
+  for(const k of ['x','y','z']){
+    const arr = state.dadosAccel.map(d=>d[k]);
+    rmsv[k] = DSP.rms(DSP.removeDC(arr));
+  }
+  return rmsv.x>=rmsv.y && rmsv.x>=rmsv.z ? 'x' : rmsv.y>=rmsv.z ? 'y' : 'z';
+}
+
+function runAnalysis(initial=false){
+  const axis = chooseAxisForAnalysis();
+  let raw, fs, unit;
+  if (axis === 'adc'){
+    if (!state.dadosADC.length){ return; }
+    raw = state.dadosADC.map(v=>(v-2048));
+    fs = state.cfg.fsAdc; unit = 'ADC';
+  } else {
+    if (!state.dadosAccel.length){ return; }
+    raw = state.dadosAccel.map(d=>d[axis]);
+    fs = state.cfg.fsAcc; unit = 'g';
+  }
+
+  let target = state.cfg.N === 'auto' ? DSP.nextPow2Below(raw.length) : Math.min(parseInt(state.cfg.N), DSP.nextPow2Below(raw.length));
+  if (target < 512){
+    document.getElementById('noticeShort').classList.add('show');
+    setHealth('insufficient', {
+      message:'Amostragem coletada não é suficiente para FFT confiável (mínimo 512 pontos). Aumente a duração da medição.',
+      isoPill:'ISO · classificação indisponível',
+    });
+    setMachineChip('insufficient');
+    setKpi('kpiSeverity', 'INSUF', null, 'warn', 'amostragem insuficiente');
+    return;
+  }
+  document.getElementById('noticeShort').classList.remove('show');
+
+  const signal = raw.slice(0, target);
+  const fft = DSP.runFFT(signal, fs);
+  if (!fft) return;
+
+  const sig = DSP.removeDC(signal);
+  const rmsVal = DSP.rms(sig);
+  const peakVal = DSP.peakAbs(sig);
+  const p2pVal = DSP.peakToPeak(sig);
+  const crestVal = rmsVal>0 ? peakVal/rmsVal : 0;
+
+  const dom = DSP.dominantFreq(fft.freqs, fft.mags, Math.max(1, fft.binHz*2));
+  const peaks = DSP.findPeaks(fft.freqs, fft.mags, 8, Math.max(1, fft.binHz*2));
+
+  const rpmSet = state.cfg.rpm > 0;
+  const fundFromRpm = rpmSet ? state.cfg.rpm/60 : 0;
+  const fund = fundFromRpm || (dom ? dom.freq : 0);
+  document.getElementById('noticeNoRpm').classList.toggle('show', !rpmSet);
+
+  const harms = DSP.findHarmonics(fft.freqs, fft.mags, fund, 5);
+
+  const totalEnergy = DSP.bandEnergy(fft.freqs, fft.mags, fft.binHz*2, fs/2);
+  const hfEnergy = fund>0 ? DSP.bandEnergy(fft.freqs, fft.mags, 5*fund, fs/2) : 0;
+  const hfRatio = totalEnergy>0 ? hfEnergy/totalEnergy : 0;
+
+  const vRms = (unit === 'g') ? DSP.velocityRMS(fft.freqs, fft.mags, 2) : null;
+
+  // ISO classification
+  const profile = ISO_PROFILES[state.cfg.profile] || ISO_PROFILES.custom;
+  const customMissingLimits = state.cfg.profile === 'custom' && (!state.cfg.alertV || !state.cfg.critV);
+  document.getElementById('noticeCustomMissing').classList.toggle('show', customMissingLimits);
+
+  // For custom, build a synthetic profile from user thresholds
+  const activeProfile = state.cfg.profile === 'custom'
+    ? { code:'·', name:'Personalizado', support:'definido pelo usuário',
+        A: state.cfg.alertV ? state.cfg.alertV*0.5 : null,
+        B: state.cfg.alertV || null,
+        C: state.cfg.critV || null }
+    : profile;
+
+  const zone = vRms != null ? zoneFromVelocity(vRms, activeProfile) : null;
+
+  const diags = DIAG.analyze({
+    rmsG: unit==='g' ? rmsVal : 0, crest: crestVal,
+    harms, peaks, fund, totalEnergy, hfEnergy, vRms, zone,
+    profile: activeProfile,
+    rpmSet,
+    limits: { alertG: +state.cfg.alertG, critG: +state.cfg.critG, alertV: +state.cfg.alertV, critV: +state.cfg.critV }
+  });
+  const overall = zone ? ZONE_TO_SEV[zone] : DIAG.worstSeverity(diags);
+
+  const sevG = (unit==='g') ? severityFromG(rmsVal) : 'info';
+  setKpi('kpiRMS',   rmsVal.toFixed(3),  unit, sevG, `eixo ${axis.toUpperCase()} · ${signal.length} amostras`);
+  setKpi('kpiPeak',  peakVal.toFixed(3), unit, sevG, '|x| máx');
+  setKpi('kpiP2P',   p2pVal.toFixed(3),  unit, sevG, 'máx − mín');
+  setKpi('kpiCrest', crestVal.toFixed(2), null, crestVal>6?'crit':crestVal>4?'warn':'ok', 'pico / RMS');
+  setKpi('kpiVel',   vRms!=null ? vRms.toFixed(2) : '—', 'mm/s', vRms==null?'none':(zone?ZONE_TO_SEV[zone]:severityFromV(vRms)), zone ? `Zona ${zone}` : 'estimado · sem zona');
+  setKpi('kpiFdom',  dom ? dom.freq.toFixed(2) : '—', 'Hz', dom?'info':'none', dom ? `${(dom.freq*60).toFixed(0)} RPM equivalente` : '—');
+  setKpi('kpiHF',    totalEnergy>0 ? (hfRatio*100).toFixed(0) : '—', '%', hfRatio>0.5?'crit':hfRatio>0.25?'warn':'ok', '>5×1X (rolamentos)');
+  setKpi('kpiFs',    fs.toString(), 'Hz', 'info', `canal ${axis.toUpperCase()}`);
+  setKpi('kpiSamp',  `${state.dadosAccel.length} / ${state.dadosADC.length}`, null, 'info', 'accel / adc');
+  setKpi('kpiSeverity', (overall||'—').toUpperCase(), null, overall==='ok'?'ok':overall==='warn'?'warn':overall==='crit'?'crit':'none', zone ? `Zona ISO ${zone}` : 'consolidada');
+
+  setMachineChip(overall);
+
+  // Health alert
+  if (vRms != null && zone){
+    const msgMap = {
+      ok:`Equipamento em condição normal. Velocidade RMS ${vRms.toFixed(2)} mm/s — dentro da faixa ${zone} do perfil ${activeProfile.name}.`,
+      warn:`Vibração elevada (${vRms.toFixed(2)} mm/s — Zona ${zone}). Programe intervenção e aumente a frequência de monitoramento.`,
+      crit:`Vibração crítica (${vRms.toFixed(2)} mm/s — Zona ${zone}). Parar a máquina e inspecionar antes de retorno à operação.`,
     };
+    const titleMap = { ok:'Equipamento OK', warn:'Próximo da falha', crit:'Manutenção requerida' };
+    setHealth(ZONE_TO_SEV[zone], {
+      title: titleMap[ZONE_TO_SEV[zone]],
+      message: msgMap[ZONE_TO_SEV[zone]],
+      isoPill: `ISO 10816 · Zona ${zone}`,
+      vRms, aRms: unit==='g'?rmsVal:null, fdom: dom?dom.freq:null,
+    });
+  } else if (vRms != null && !zone){
+    setHealth('unknown', {
+      title:'Classificação ISO indeterminada',
+      message:'Velocidade RMS calculada, mas o perfil não tem limites configurados. Defina A/B/C no perfil personalizado.',
+      isoPill:'ISO · perfil sem limites',
+      vRms, aRms:rmsVal, fdom: dom?dom.freq:null,
+    });
+  } else {
+    setHealth('unknown', {
+      title:'ISO indeterminado',
+      message:'Velocidade RMS não pôde ser calculada (entrada do tipo ADC ou FFT insuficiente).',
+      isoPill:'ISO · sem velocidade',
+      aRms: unit==='g'?rmsVal:null, fdom: dom?dom.freq:null,
+    });
+  }
 
-    function resetWatchdog() {
-        clearTimeout(watchdogTimer);
-        watchdogTimer = setTimeout(finalizarMedicao, 800); 
+  renderISOPanel(vRms, activeProfile, zone);
+  renderFFT(fft, peaks, fund, unit);
+  renderPeaksTable(peaks, fund);
+  renderHarmonics(harms, fund, unit);
+  renderDiagnostics(diags);
+  renderMachineSummary();
+
+  state.lastAnalysis = { fft, peaks, fund, unit, harms, diags, axis, rmsVal, peakVal, p2pVal, crestVal, vRms, zone, profile:activeProfile };
+
+  if (initial){
+    HIST.push({
+      ts: Date.now(),
+      name: state.cfg.name, machine: state.cfg.type, profile: state.cfg.profile, rpm: state.cfg.rpm, axis,
+      fs, n: signal.length,
+      rms: +rmsVal.toFixed(4), peak: +peakVal.toFixed(4), p2p: +p2pVal.toFixed(4), crest: +crestVal.toFixed(3),
+      fdom: dom?+dom.freq.toFixed(2):null, vRms: vRms!=null?+vRms.toFixed(3):null,
+      zone, severity: overall, diagCount: diags.length,
+    });
+    renderHistory();
+  }
+
+  document.getElementById('fftSub').textContent = `${axis.toUpperCase()} · ${signal.length} pts · ${fft.binHz.toFixed(2)} Hz/bin`;
+  document.getElementById('fftMeta').textContent = `Nyquist = ${(fs/2).toFixed(0)} Hz · janela Hann`;
+  document.getElementById('kpiHint').textContent = `${signal.length} amostras analisadas · ${(signal.length/fs).toFixed(2)} s`;
+}
+
+document.getElementById('btnReanalisar').onclick = () => runAnalysis(false);
+
+/* ---------------- FFT render ---------------- */
+function renderFFT(fft, peaks, fund, unit){
+  const fmaxIn = parseFloat(document.getElementById('inpFmax').value)||0;
+  const fmax = fmaxIn>0 ? fmaxIn : (fund>0 ? Math.min(fft.fs/2, fund*15) : Math.min(fft.fs/2, 2000));
+  const isLog = state.fftScale === 'log';
+
+  const labels = [], data = [];
+  for(let i=1;i<fft.freqs.length;i++){
+    const f = fft.freqs[i];
+    if (f > fmax) break;
+    labels.push(f.toFixed(1));
+    let v = fft.mags[i];
+    if (isLog) v = 20*Math.log10(Math.max(v, 1e-9));
+    data.push(v);
+  }
+  fftChart.data.labels = labels;
+  fftChart.data.datasets[0].data = data;
+  fftChart.data.datasets[0].label = `Amplitude (${isLog?'dB ref 1':unit})`;
+  fftChart.options.scales.y.title.text = isLog ? `Amplitude (dB ref 1 ${unit})` : `Amplitude (${unit})`;
+  fftChart.options.scales.y.beginAtZero = !isLog;
+  fftChart.update('none');
+}
+
+/* ---------------- Peaks table ---------------- */
+function renderPeaksTable(peaks, fund){
+  const tb = document.getElementById('peaksBody');
+  tb.textContent = '';
+  if (!peaks.length){
+    const tr = document.createElement('tr');
+    const td = document.createElement('td'); td.colSpan = 4; td.className='empty'; td.textContent = 'sem picos';
+    tr.appendChild(td); tb.appendChild(tr); return;
+  }
+  peaks.forEach((p,i)=>{
+    const tr = document.createElement('tr');
+    const tdN = document.createElement('td'); tdN.textContent = String(i+1);
+    const tdF = document.createElement('td'); tdF.textContent = `${p.freq.toFixed(2)} Hz`;
+    const tdA = document.createElement('td'); tdA.textContent = p.amp.toFixed(4);
+    const tdK = document.createElement('td');
+    const ratio = fund>0 ? (p.freq/fund) : 0;
+    if (ratio>0 && Math.abs(ratio-Math.round(ratio))<0.1 && Math.round(ratio)>=1){
+      const tag = document.createElement('span'); tag.className='tag'; tag.textContent = `${Math.round(ratio)}X`;
+      tdK.appendChild(tag);
+    } else { tdK.textContent = '—'; }
+    tr.append(tdN, tdF, tdA, tdK);
+    tb.appendChild(tr);
+  });
+}
+
+/* ---------------- Harmonics render ---------------- */
+function renderHarmonics(harms, fund, unit){
+  document.getElementById('harmSub').textContent = fund>0 ? `${fund.toFixed(2)} Hz (1X) · ${(fund*60).toFixed(0)} RPM` : '— Hz (1X)';
+  const a1 = harms[0]?.amp || 0;
+  document.querySelectorAll('#harmGrid .harm').forEach(el=>{
+    const k = parseInt(el.dataset.k);
+    const h = harms.find(x=>x.k===k);
+    const freqEl = el.querySelector('.h-freq');
+    const valEl = el.querySelector('.h-val');
+    const barEl = el.querySelector('.h-bar > div');
+    el.classList.remove('high','crit');
+    if (!h || !fund){ freqEl.textContent='—'; valEl.textContent='—'; barEl.style.width='0%'; return; }
+    freqEl.textContent = `${h.fActual.toFixed(2)} Hz`;
+    valEl.textContent = h.amp.toFixed(3) + (unit==='g'?' g':'');
+    const ratio = a1>0 ? h.amp/a1 : 0;
+    barEl.style.width = Math.min(100, ratio*100) + '%';
+    if (k>1 && ratio>1) el.classList.add('crit');
+    else if (k>1 && ratio>0.6) el.classList.add('high');
+  });
+}
+
+/* ---------------- Diagnostics render ---------------- */
+function renderDiagnostics(diags){
+  const root = document.getElementById('diagList');
+  root.textContent = '';
+  if (!diags.length){
+    const d = document.createElement('div'); d.className = 'diag';
+    const head = document.createElement('div'); head.className = 'd-head';
+    const name = document.createElement('span'); name.className = 'd-name'; name.textContent = 'Sem diagnóstico';
+    const tags = document.createElement('div'); tags.className = 'd-tags';
+    const sev = document.createElement('span'); sev.className = 'd-sev'; sev.textContent = '—';
+    tags.appendChild(sev);
+    head.append(name, tags); d.appendChild(head); root.appendChild(d); return;
+  }
+  const sevLabels = { ok:'Normal', warn:'Atenção', crit:'Crítico', info:'Informativo' };
+  diags.forEach(d=>{
+    const card = document.createElement('div'); card.className = `diag ${d.severity}`;
+    const head = document.createElement('div'); head.className = 'd-head';
+    const n = document.createElement('span'); n.className = 'd-name'; n.textContent = d.name;
+    const tags = document.createElement('div'); tags.className = 'd-tags';
+    const sev = document.createElement('span'); sev.className = 'd-sev';
+    sev.textContent = sevLabels[d.severity] || '—';
+    tags.appendChild(sev);
+    if (d.confidence){
+      const conf = document.createElement('span'); conf.className = 'd-conf';
+      conf.textContent = `confiança · ${d.confidence}`;
+      tags.appendChild(conf);
     }
-
-    function handleADC(v) {
-        for (let i = 1; i <= v.byteLength - 2; i += 2) {
-            let val = v.getUint16(i, true);
-            dadosADC.push(val);
-            contadorAdc++;
-            if (contadorAdc % DOWNSAMPLE_ADC === 0) {
-                let tempoSt = (contadorAdc / FREQ_ADC).toFixed(3);
-                cADC.data.datasets[0].data.push(val); cADC.data.labels.push(tempoSt);
-                if (cADC.data.datasets[0].data.length > MAX_POINTS_VISUAL) {
-                    cADC.data.datasets[0].data.shift(); cADC.data.labels.shift();
-                }
-            }
-        }
+    head.append(n, tags);
+    const ev = document.createElement('div'); ev.className = 'd-ev'; ev.textContent = d.evidence;
+    const tip = document.createElement('div'); tip.className = 'd-tip';
+    const b = document.createElement('b'); b.textContent = 'Ação recomendada: ';
+    tip.append(b, document.createTextNode(d.suggestion));
+    card.append(head, ev, tip);
+    if (d.missing){
+      const miss = document.createElement('div'); miss.className = 'd-miss';
+      miss.textContent = `Dados que aumentariam a confiança: ${d.missing}`;
+      card.appendChild(miss);
     }
+    root.appendChild(card);
+  });
+}
 
-    function handleAccel(v) {
-        const DIV_G_SCALE = 16384.0; 
-        for (let i = 1; i <= v.byteLength - 6; i += 6) {
-            let x = v.getInt16(i, true) / DIV_G_SCALE;
-            let y = v.getInt16(i + 2, true) / DIV_G_SCALE;
-            let z = v.getInt16(i + 4, true) / DIV_G_SCALE;
-            
-            contadorAccel++;
-            let t = contadorAccel / FREQ_ACCEL;
-            dadosAccel.push({x, y, z, t});
+/* ---------------- Configuration form ---------------- */
+function loadCfgToForm(){
+  const c = state.cfg;
+  document.getElementById('cfgName').value = c.name || '';
+  document.getElementById('cfgType').value = c.type;
+  document.getElementById('cfgPoint').value = c.point;
+  document.getElementById('cfgProfile').value = c.profile;
+  document.getElementById('cfgRpm').value = c.rpm;
+  document.getElementById('cfgAxis').value = c.axis;
+  document.getElementById('cfgFsAcc').value = c.fsAcc;
+  document.getElementById('cfgFsAdc').value = c.fsAdc;
+  document.getElementById('cfgN').value = c.N;
+  document.getElementById('cfgScale').value = c.scale;
+  document.getElementById('cfgAlertG').value = c.alertG;
+  document.getElementById('cfgCritG').value = c.critG;
+  document.getElementById('cfgAlertV').value = c.alertV;
+  document.getElementById('cfgCritV').value = c.critV;
+  updateProfileHints();
+  renderMachineSummary();
+}
+function readCfgFromForm(){
+  return {
+    name: document.getElementById('cfgName').value.trim(),
+    type: document.getElementById('cfgType').value,
+    point: document.getElementById('cfgPoint').value,
+    profile: document.getElementById('cfgProfile').value,
+    rpm: +document.getElementById('cfgRpm').value || 0,
+    axis: document.getElementById('cfgAxis').value,
+    fsAcc: +document.getElementById('cfgFsAcc').value || 5376,
+    fsAdc: +document.getElementById('cfgFsAdc').value || 24000,
+    N: document.getElementById('cfgN').value,
+    scale: +document.getElementById('cfgScale').value || 8000,
+    alertG: +document.getElementById('cfgAlertG').value || 0.4,
+    critG: +document.getElementById('cfgCritG').value || 1.0,
+    alertV: +document.getElementById('cfgAlertV').value || 2.8,
+    critV: +document.getElementById('cfgCritV').value || 7.1,
+  };
+}
+function applyProfilePresetToInputs(){
+  const p = ISO_PROFILES[document.getElementById('cfgProfile').value];
+  if (!p || p.A == null) { updateProfileHints(); return; }
+  document.getElementById('cfgAlertV').value = p.B;
+  document.getElementById('cfgCritV').value = p.C;
+  updateProfileHints();
+}
+function updateProfileHints(){
+  const p = ISO_PROFILES[document.getElementById('cfgProfile').value];
+  if (!p || p.A == null){
+    document.getElementById('hintAlertV').textContent = 'defina manualmente (perfil personalizado)';
+    document.getElementById('hintCritV').textContent = 'defina manualmente (perfil personalizado)';
+    return;
+  }
+  document.getElementById('hintAlertV').textContent = `B→C do perfil ${p.code}: ${p.B} mm/s`;
+  document.getElementById('hintCritV').textContent  = `C→D do perfil ${p.code}: ${p.C} mm/s`;
+}
+document.getElementById('cfgProfile').addEventListener('change', applyProfilePresetToInputs);
 
-            if (contadorAccel % DOWNSAMPLE_ACCEL === 0) {
-                let tempoSt = t.toFixed(3);
-                updateChart(cX, x, tempoSt); updateChart(cY, y, tempoSt); updateChart(cZ, z, tempoSt);
-            }
-        }
+document.getElementById('btnSaveCfg').onclick = () => {
+  state.cfg = readCfgFromForm(); CFG.save(state.cfg);
+  renderMachineSummary();
+  if (state.dadosAccel.length || state.dadosADC.length) runAnalysis(false);
+};
+document.getElementById('btnResetCfg').onclick = () => {
+  state.cfg = CFG.reset(); loadCfgToForm();
+};
+
+/* ---------------- FFT toggles ---------------- */
+document.getElementById('segScale').addEventListener('click', (e)=>{
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#segScale button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); state.fftScale = b.dataset.v;
+  if (state.lastAnalysis){
+    const { fft, peaks, fund, unit } = state.lastAnalysis;
+    renderFFT(fft, peaks, fund, unit);
+  }
+});
+document.getElementById('inpFmax').addEventListener('change', ()=>{
+  if (state.lastAnalysis){
+    const { fft, peaks, fund, unit } = state.lastAnalysis;
+    renderFFT(fft, peaks, fund, unit);
+  }
+});
+
+/* ---------------- History render ---------------- */
+function renderHistory(){
+  const root = document.getElementById('histList');
+  root.textContent = '';
+  const arr = HIST.load();
+  if (!arr.length){
+    const e = document.createElement('div'); e.className = 'hist-empty'; e.textContent = 'Nenhuma medição salva ainda.';
+    root.appendChild(e); return;
+  }
+  const machineLabels = { motor:'Motor', bomba:'Bomba', ventilador:'Ventilador', compressor:'Compressor', reducao:'Caixa redução', generico:'Genérica' };
+  arr.slice().reverse().forEach((h,i)=>{
+    const realIdx = arr.length - 1 - i;
+    const item = document.createElement('div'); item.className = 'hist-item';
+    const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = new Date(h.ts).toLocaleString();
+    const mid = document.createElement('span'); mid.className = 'mid';
+
+    function field(label, value){
+      const sp = document.createElement('span');
+      sp.appendChild(document.createTextNode(label + ':'));
+      const b = document.createElement('b'); b.textContent = value;
+      sp.appendChild(b); return sp;
     }
+    if (h.name) mid.appendChild(field('máq', h.name));
+    else mid.appendChild(field('tipo', machineLabels[h.machine] || '—'));
+    mid.appendChild(field('eixo', (h.axis||'—').toUpperCase()));
+    mid.appendChild(field('RPM', h.rpm||'—'));
+    mid.appendChild(field('vel', h.vRms!=null?h.vRms.toFixed(2)+' mm/s':'—'));
+    mid.appendChild(field('fdom', h.fdom!=null?h.fdom.toFixed(1)+' Hz':'—'));
+    if (h.zone) mid.appendChild(field('zona', 'ISO ' + h.zone));
 
-    function updateChart(chart, val, labelText) {
-        chart.data.datasets[0].data.push(val); chart.data.labels.push(labelText);
-        if (chart.data.datasets[0].data.length > MAX_POINTS_VISUAL) { 
-            chart.data.datasets[0].data.shift(); chart.data.labels.shift();
-        }
-    }
+    const sevPill = document.createElement('span');
+    sevPill.className = 'sev-pill ' + (h.severity==='crit'?'crit':h.severity==='warn'?'warn':h.severity==='ok'?'ok':'');
+    sevPill.textContent = h.severity==='ok'?'Normal':h.severity==='warn'?'Atenção':h.severity==='crit'?'Crítico':'—';
 
-    setInterval(() => {
-        if (isMeasuring) {
-            cADC.update(); cX.update(); cY.update(); cZ.update();
-            document.getElementById('timer').innerText = `${(contadorAdc / FREQ_ADC).toFixed(1)} / ${tempoAlvoSegundos} s`;
-        }
-    }, 150);
+    const del = document.createElement('button'); del.textContent = 'Remover';
+    del.onclick = () => { const a = HIST.load(); a.splice(realIdx,1); HIST.save(a); renderHistory(); };
 
-    document.getElementById('btnStart').onclick = () => {
-        tempoAlvoSegundos = parseFloat(document.getElementById('inputTempo').value) || 5;
-        dadosADC = []; dadosAccel = []; contadorAdc = 0; contadorAccel = 0;
-        
-        [cADC, cX, cY, cZ].forEach(c => { c.data.datasets[0].data = []; c.data.labels = []; c.update(); });
-        
-        isMeasuring = true;
-        document.getElementById('statusText').style.background = "#cce5ff";
-        document.getElementById('btnStart').disabled = true;
-        document.getElementById('btnAnalise').disabled = true;
+    item.append(ts, mid, sevPill, del);
+    root.appendChild(item);
+  });
+}
+document.getElementById('btnClearHist').onclick = () => { if (confirm('Limpar todo o histórico?')){ HIST.clear(); renderHistory(); } };
+document.getElementById('btnExportHist').onclick = () => {
+  const blob = new Blob([JSON.stringify(HIST.load(), null, 2)], { type:'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `vibdash_hist_${Date.now()}.json`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+};
 
-        ws.send(`START ${tempoAlvoSegundos}`); 
-        resetWatchdog();
-    };
+/* ---------------- CSV ---------------- */
+function downloadBlob(content, name, mime){
+  const blob = new Blob([content], { type:mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+document.getElementById('btnDlAccel').onclick = () => {
+  if (!state.dadosAccel.length) return;
+  const csv = 'Tempo_s,Eixo_X_g,Eixo_Y_g,Eixo_Z_g\n' +
+    state.dadosAccel.map(d=>`${d.t.toFixed(6)},${d.x.toFixed(5)},${d.y.toFixed(5)},${d.z.toFixed(5)}`).join('\n');
+  downloadBlob(csv, `vibdash_accel_${Date.now()}.csv`, 'text/csv');
+};
+document.getElementById('btnDlAdc').onclick = () => {
+  if (!state.dadosADC.length) return;
+  const csv = 'Tempo_s,Valor_ADC\n' +
+    state.dadosADC.map((v,i)=>`${((i+1)/state.cfg.fsAdc).toFixed(6)},${v}`).join('\n');
+  downloadBlob(csv, `vibdash_adc_${Date.now()}.csv`, 'text/csv');
+};
 
-    function finalizarMedicao() {
-        isMeasuring = false; 
-        clearTimeout(watchdogTimer);
-        document.getElementById('timer').innerText = `${(contadorAdc / FREQ_ADC).toFixed(1)} / ${tempoAlvoSegundos} s`;
-        document.getElementById('statusText').innerText = `CONCLUÍDO! Gravadas ${contadorAccel} amostras de vibração.`;
-        document.getElementById('statusText').style.background = "#e2e3e5";
-        
-        document.getElementById('btnStart').disabled = false; 
-        document.getElementById('btnDownloadADC').disabled = false; 
-        document.getElementById('btnDownloadAccel').disabled = false;
-        document.getElementById('btnAnalise').disabled = false; 
-    }
-
-
-    // --- LÓGICA DE PROCESSAMENTO MATEMÁTICO (FFT) ---
-    function computeFFTNativo(real, imag) {
-        let n = real.length;
-        let p = Math.log2(n);
-        
-        for (let i = 0; i < n; i++) {
-            let rev = 0;
-            for (let j = 0; j < p; j++) {
-                rev = (rev << 1) | ((i >> j) & 1);
-            }
-            if (rev > i) {
-                let tempRe = real[i]; real[i] = real[rev]; real[rev] = tempRe;
-                let tempIm = imag[i]; imag[i] = imag[rev]; imag[rev] = tempIm;
-            }
-        }
-        
-        for (let size = 2; size <= n; size *= 2) {
-            let halfSize = size / 2;
-            let angleStep = -2 * Math.PI / size;
-            
-            for (let i = 0; i < n; i += size) {
-                let wRe = 1, wIm = 0;
-                let wpRe = Math.cos(angleStep), wpIm = Math.sin(angleStep);
-                
-                for (let j = 0; j < halfSize; j++) {
-                    let k = i + j;
-                    let m = k + halfSize;
-                    
-                    let tRe = wRe * real[m] - wIm * imag[m];
-                    let tIm = wRe * imag[m] + wIm * real[m];
-                    
-                    real[m] = real[k] - tRe;
-                    imag[m] = imag[k] - tIm;
-                    real[k] += tRe;
-                    imag[k] += tIm;
-                    
-                    let nextWRe = wRe * wpRe - wIm * wpIm;
-                    let nextWIm = wRe * wpIm + wIm * wpRe;
-                    wRe = nextWRe; wIm = nextWIm;
-                }
-            }
-        }
-    }
-
-    document.getElementById('btnAnalise').onclick = () => {
-        const eixo = document.getElementById('selectEixo').value; 
-        const rpm = parseFloat(document.getElementById('inputRPM').value) || 1800;
-        const selector = document.getElementById('selectEixo');
-        const nomeSinal = selector.options[selector.selectedIndex].text;
-        
-        let signalRaw;
-        let freqAmostragem;
-        let unidadeY;
-
-        // Lógica de seleção condicional entre ADC e Acelerômetro
-        if (eixo === 'adc') {
-            if (dadosADC.length === 0) { alert("Nenhum dado do ADC coletado!"); return; }
-            signalRaw = dadosADC; // O ADC é um vetor direto de números (0 a 4095)
-            freqAmostragem = FREQ_ADC;
-            unidadeY = "ADC Steps";
-        } else {
-            if (dadosAccel.length === 0) { alert("Nenhum dado do Acelerômetro coletado!"); return; }
-            signalRaw = dadosAccel.map(d => d[eixo]); // Extrai o eixo X, Y ou Z
-            freqAmostragem = FREQ_ACCEL;
-            unidadeY = "g";
-        }
-        
-        let N = Math.pow(2, Math.floor(Math.log2(signalRaw.length)));
-        if (N < 512) { alert("Amostragem muito curta para FFT válida (Mínimo 512 pontos)."); return; }
-        
-        let signal = signalRaw.slice(0, N);
-        const mean = signal.reduce((a, b) => a + b, 0) / N;
-        
-        let real = new Float32Array(N);
-        let imag = new Float32Array(N);
-
-        for(let i = 0; i < N; i++){
-            let valSemDC = signal[i] - mean;
-            real[i] = valSemDC * (0.5 * (1 - Math.cos((2 * Math.PI * i) / (N - 1))));
-            imag[i] = 0.0;
-        }
-        
-        computeFFTNativo(real, imag);
-        
-        let fftFreqs = [];
-        let fftAmps = [];
-        let maxAmp = 0;
-        let freqPico = 0;
-        
-        for(let i = 0; i < N/2; i++){
-            const mag = (4 / N) * Math.sqrt(real[i] * real[i] + imag[i] * imag[i]); 
-            const freq = i * (freqAmostragem / N); // A frequência agora respeita a fonte de dados
-            
-            if (freq > 1.0 && mag > maxAmp) {
-                maxAmp = mag;
-                freqPico = freq;
-            }
-            
-            fftFreqs.push(freq.toFixed(1));
-            fftAmps.push(mag);
-        }
-        
-        plotarFFT(fftFreqs, fftAmps, nomeSinal, unidadeY);
-        atualizarPainelInfo(freqPico, maxAmp, rpm, N, freqAmostragem, nomeSinal, unidadeY);
-    };
-
-    function plotarFFT(labels, dados, nomeSinal, unidadeY) {
-        const ctx = document.getElementById("fftChart");
-        if(fftChart) fftChart.destroy();
-
-        fftChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: labels,
-                datasets: [{
-                    label: `Espectro FFT (${nomeSinal})`,
-                    data: dados,
-                    borderColor: '#8e44ad',
-                    backgroundColor: 'rgba(142, 68, 173, 0.2)',
-                    borderWidth: 1.5,
-                    fill: true
-                }]
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                scales: {
-                    x: { title: { display: true, text: 'Frequência (Hz)' }, ticks: { maxTicksLimit: 15 } },
-                    y: { title: { display: true, text: `Amplitude (${unidadeY})` }, beginAtZero: true }
-                }
-            }
-        });
-    }
-
-    function atualizarPainelInfo(freqPico, maxAmp, rpm, nPoints, freqAmostragem, nomeSinal, unidadeY) {
-        const freqRota = rpm / 60.0;
-        let ratio = freqPico / freqRota;
-        let harmStatus = "";
-        if (Math.abs(Math.round(ratio) - ratio) < 0.15 && Math.round(ratio) >= 1) {
-            harmStatus = `(Possível Harmônico ${Math.round(ratio)}X)`;
-        } else {
-            harmStatus = "(Não sincronizado com RPM)";
-        }
-
-        document.getElementById("resultadoInfo").innerHTML = `
-            Sinal Analisado: <b>${nomeSinal}</b><br>
-            Amostras Processadas (2^n): <b>${nPoints} pontos</b><br>
-            Resolução Espectral: <b>${(freqAmostragem / nPoints).toFixed(2)} Hz/bin</b><br><hr style="border-color:#333;">
-            Frequência Dominante (Pico): <b>${freqPico.toFixed(2)} Hz</b><br>
-            Amplitude Máxima: <b>${maxAmp.toFixed(4)} ${unidadeY}</b><br><br>
-            Frequência de Rotação (1X): <b>${freqRota.toFixed(2)} Hz</b> (${rpm} RPM)<br>
-            Diagnóstico Básico: <b style="color: #fdcb6e;">${harmStatus}</b>
-        `;
-    }
-
-    // --- FUNÇÕES DE DOWNLOAD CSV ---
-    function baixarArquivo(conteudo, nomeArquivo) {
-        let blob = new Blob([conteudo], {type: 'text/csv'}); let url = URL.createObjectURL(blob);
-        let a = document.createElement('a'); a.href = url; a.download = nomeArquivo; 
-        document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-    }
-
-    document.getElementById('btnDownloadADC').onclick = () => {
-        if (dadosADC.length === 0) return;
-        let csv = "Tempo_s,Valor_ADC\n" + dadosADC.map((val, idx) => `${((idx + 1) / FREQ_ADC).toFixed(6)},${val}`).join("\n");
-        baixarArquivo(csv, `telemetria_ADC_${new Date().getTime()}.csv`);
-    };
-
-    document.getElementById('btnDownloadAccel').onclick = () => {
-        if (dadosAccel.length === 0) return;
-        let csv = "Tempo_s,Eixo_X_g,Eixo_Y_g,Eixo_Z_g\n" + dadosAccel.map(d => `${d.t.toFixed(6)},${d.x.toFixed(4)},${d.y.toFixed(4)},${d.z.toFixed(4)}`).join("\n");
-        baixarArquivo(csv, `telemetria_ACCEL_${new Date().getTime()}.csv`);
-    };
+/* ---------------- Init ---------------- */
+loadCfgToForm();
+renderHistory();
+renderISOPanel(null, ISO_PROFILES[state.cfg.profile] || ISO_PROFILES.custom, null);
+setConn('crit');
+setSensor(false);
+setMachineChip('nodata');
+setHealth('nodata');
+setKpi('kpiLink', 'OFF', null, 'crit', 'sem socket');
+document.getElementById('noticeNoData').classList.add('show');
 </script>
 </body>
 </html>

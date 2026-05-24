@@ -60,6 +60,7 @@
   --r-sm:6px; --r-md:10px; --r-lg:14px; --r-xl:20px;
 }
 *{box-sizing:border-box}
+html{scroll-behavior:smooth}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 body{min-height:100vh;display:flex;flex-direction:column}
 button,input,select{font-family:inherit}
@@ -491,6 +492,78 @@ table.peaks .empty{text-align:center;color:var(--muted-2);padding:32px;font-fami
 .spacer-sm{height:8px}
 .spacer-md{height:16px}
 .divider{height:1px;background:var(--border);margin:14px 0}
+
+/* ------------ Duration presets ------------ */
+.dur-presets{display:inline-flex;gap:4px;margin-left:4px}
+.dur-presets button{
+  background:var(--surface);border:1px solid var(--border);color:var(--muted);
+  border-radius:999px;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;
+  font-family:var(--font-sans);letter-spacing:.02em;
+  transition:all .15s ease;
+}
+.dur-presets button:hover{color:var(--text);border-color:var(--border-strong);background:var(--surface-3)}
+.dur-presets button.active{
+  background:var(--accent-soft);color:var(--accent-deep);border-color:var(--accent);
+  box-shadow:inset 0 0 0 1px var(--accent);
+}
+
+/* ------------ Pause / paused timer ------------ */
+.timer.paused{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn)}
+.btn.pause-active{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn)}
+
+/* ------------ Topbar config CTA ------------ */
+.btn-topbar{
+  background:var(--surface);border:1px solid var(--border);color:var(--text-2);
+  border-radius:999px;padding:7px 14px 7px 12px;font-weight:600;font-size:12px;cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;
+  box-shadow:var(--shadow-sm);transition:all .15s ease;font-family:inherit;
+  text-decoration:none;
+}
+.btn-topbar:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.btn-topbar svg{display:block}
+
+/* ------------ Pre-measure verification strip ------------ */
+.pre-measure{padding:14px 28px 0}
+.pre-measure-strip{
+  background:linear-gradient(90deg,var(--accent-soft) 0%, var(--surface) 35%);
+  border:1px solid var(--info-border);border-left:4px solid var(--accent);
+  border-radius:var(--r-lg);padding:14px 18px;
+  display:flex;align-items:center;gap:22px;flex-wrap:wrap;
+  box-shadow:var(--shadow-sm);
+}
+.pms-eyebrow{
+  font-size:10px;color:var(--accent-deep);font-weight:800;
+  text-transform:uppercase;letter-spacing:.14em;
+  display:flex;align-items:center;gap:8px;white-space:nowrap;
+  padding-right:14px;border-right:1px solid var(--info-border);
+}
+.pms-eyebrow::before{
+  content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 0 4px rgba(12,126,196,.18);
+}
+.pms-rows{display:flex;gap:22px;flex-wrap:wrap;flex:1;min-width:0}
+.pms-item{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pms-item .lbl{font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+.pms-item .val{
+  font-family:var(--font-mono);font-size:13px;font-weight:600;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;
+}
+.pms-item .val.muted{color:var(--muted-2);font-style:italic}
+@media (max-width:780px){
+  .pre-measure{padding:14px 16px 0}
+  .pre-measure-strip{gap:14px}
+  .pms-eyebrow{border-right:none;padding-right:0}
+  .pms-rows{gap:14px}
+}
+
+/* Flash highlight when jumping to config */
+@keyframes cfgFlash{
+  0%{box-shadow:0 0 0 0 rgba(12,126,196,0);border-color:var(--border)}
+  20%{box-shadow:0 0 0 6px rgba(12,126,196,.25);border-color:var(--accent)}
+  100%{box-shadow:0 0 0 0 rgba(12,126,196,0);border-color:var(--border)}
+}
+.panel.flash{animation:cfgFlash 1.4s ease-out}
+#cfgPanel{scroll-margin-top:90px}
 </style>
 </head>
 <body>
@@ -518,6 +591,13 @@ table.peaks .empty{text-align:center;color:var(--muted-2);padding:32px;font-fami
     <span class="chip" id="chipConn"><span class="led"></span><span id="chipConnText">desconectado</span></span>
     <span class="chip" id="chipSensor"><span class="led"></span><span id="chipSensorText">sensor: —</span></span>
     <span class="chip" id="chipMach"><span class="led"></span><span id="chipMachText">sem dados</span></span>
+    <a href="#cfgPanel" class="btn-topbar" id="btnGoToCfg" title="Ir para configuração da máquina">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+        <path d="M12 15a3 3 0 100-6 3 3 0 000 6z" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Configurar máquina
+    </a>
   </div>
 </header>
 
@@ -526,6 +606,11 @@ table.peaks .empty{text-align:center;color:var(--muted-2);padding:32px;font-fami
     <span class="ctrl-label">Duração</span>
     <input type="number" id="inpDur" value="5" min="1" max="60" step="1" style="width:78px">
     <span class="ctrl-label" style="margin-left:2px">s</span>
+    <div class="dur-presets" id="durPresets">
+      <button type="button" data-d="10">10 s</button>
+      <button type="button" data-d="30">30 s</button>
+      <button type="button" data-d="60">60 s</button>
+    </div>
   </div>
   <div class="ctrl-group">
     <button class="btn primary" id="btnConnect">
@@ -535,6 +620,10 @@ table.peaks .empty{text-align:center;color:var(--muted-2);padding:32px;font-fami
     <button class="btn" id="btnStart" disabled>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
       Iniciar Medição
+    </button>
+    <button class="btn" id="btnPause" disabled title="Pausar coleta (descarta amostras durante a pausa)">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" id="btnPauseIcon"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+      <span id="btnPauseLabel">Pausar</span>
     </button>
     <button class="btn ghost" id="btnReanalisar" disabled>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 1 0 3.3-6.96L3 8m0 0V3m0 5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -546,6 +635,24 @@ table.peaks .empty{text-align:center;color:var(--muted-2);padding:32px;font-fami
   <div class="ctrl-group">
     <button class="btn ghost" id="btnDlAccel" disabled>↓ CSV Acelerômetro</button>
     <button class="btn ghost" id="btnDlAdc" disabled>↓ CSV ADC</button>
+  </div>
+</section>
+
+<section class="pre-measure">
+  <div class="pre-measure-strip" id="preMeasureStrip">
+    <span class="pms-eyebrow">Antes de medir — verifique</span>
+    <div class="pms-rows">
+      <div class="pms-item"><span class="lbl">Máquina</span><span class="val" id="pmsName">—</span></div>
+      <div class="pms-item"><span class="lbl">Perfil ISO</span><span class="val" id="pmsProfile">—</span></div>
+      <div class="pms-item"><span class="lbl">RPM nominal</span><span class="val" id="pmsRpm">—</span></div>
+      <div class="pms-item"><span class="lbl">Eixo</span><span class="val" id="pmsAxis">—</span></div>
+      <div class="pms-item"><span class="lbl">Ponto</span><span class="val" id="pmsPoint">—</span></div>
+      <div class="pms-item"><span class="lbl">Duração</span><span class="val" id="pmsDur">— s</span></div>
+    </div>
+    <a href="#cfgPanel" class="btn-topbar" id="btnGoToCfg2" title="Ajustar configuração da máquina">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 113 3L7 19l-4 1 1-4L16.5 3.5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Ajustar configuração
+    </a>
   </div>
 </section>
 
@@ -750,7 +857,7 @@ table.peaks .empty{text-align:center;color:var(--muted-2);padding:32px;font-fami
   </section>
 
   <!-- ============ Configuration ============ -->
-  <section class="panel col-4">
+  <section class="panel col-4" id="cfgPanel">
     <div class="panel-header">
       <div class="panel-title">
         <div class="panel-eyebrow">Setup ISO 10816 / 20816</div>
@@ -881,6 +988,7 @@ table.peaks .empty{text-align:center;color:var(--muted-2);padding:32px;font-fami
   </div>
   <div class="footer-attribution">
     Elaborado por <b>Ana Clara Marques</b>
+    <span style="opacity:.5;margin-left:8px;font-size:10px">· build cfg-nav-v3</span>
   </div>
 </footer>
 
@@ -1240,6 +1348,9 @@ const state = {
   ws:null, isConnected:false, isMeasuring:false, measureStart:0, targetSec:5, watchdog:null, lastDataAt:null,
   dadosADC:[], dadosAccel:[], contAdc:0, contAcc:0,
   cfg: CFG.load(), waveAxis:'x', fftScale:'lin', lastAnalysis:null,
+  // Pause state — soft (client-side) pause: discards inbound packets while paused.
+  // ESP32 firmware streams for a fixed window after START, so the active sample window may shorten when pausing.
+  isPaused:false, pausedAt:0, pausedTotal:0,
 };
 
 /* ---------------- Charts (white-mode palette) ---------------- */
@@ -1464,6 +1575,7 @@ function resetWatchdog(){
   state.watchdog = setTimeout(()=>finalizarMedicao(false), 1200);
 }
 function handleAccel(dv){
+  if (state.isPaused) return;
   const scale = +state.cfg.scale || 8000;
   for(let i=1;i<=dv.byteLength-6;i+=6){
     const x = dv.getInt16(i,   true) / scale;
@@ -1474,6 +1586,7 @@ function handleAccel(dv){
   }
 }
 function handleADC(dv){
+  if (state.isPaused) return;
   for(let i=1;i<=dv.byteLength-2;i+=2){
     state.dadosADC.push(dv.getUint16(i, true));
     state.contAdc++;
@@ -1487,28 +1600,61 @@ document.getElementById('btnStart').onclick = () => {
   state.lastAnalysis = null;
   state.measureStart = Date.now();
   state.isMeasuring = true;
+  state.isPaused = false; state.pausedAt = 0; state.pausedTotal = 0;
 
   document.getElementById('btnStart').disabled = true;
   document.getElementById('btnReanalisar').disabled = true;
   document.getElementById('btnDlAccel').disabled = true;
   document.getElementById('btnDlAdc').disabled = true;
+  document.getElementById('btnPause').disabled = false;
+  document.getElementById('btnPause').classList.remove('pause-active');
+  document.getElementById('btnPauseLabel').textContent = 'Pausar';
   document.getElementById('timer').classList.add('live');
+  document.getElementById('timer').classList.remove('paused');
   document.getElementById('noticeNoData').classList.remove('show');
 
   state.ws.send(`START ${dur}`);
   resetWatchdog();
 };
 
+document.getElementById('btnPause').onclick = () => {
+  if (!state.isMeasuring) return;
+  const btn = document.getElementById('btnPause');
+  const lbl = document.getElementById('btnPauseLabel');
+  const timer = document.getElementById('timer');
+  if (state.isPaused){
+    state.pausedTotal += Date.now() - state.pausedAt;
+    state.isPaused = false;
+    btn.classList.remove('pause-active');
+    lbl.textContent = 'Pausar';
+    timer.classList.remove('paused');
+    timer.classList.add('live');
+    resetWatchdog();
+  } else {
+    state.pausedAt = Date.now();
+    state.isPaused = true;
+    clearTimeout(state.watchdog);
+    btn.classList.add('pause-active');
+    lbl.textContent = 'Continuar';
+    timer.classList.remove('live');
+    timer.classList.add('paused');
+  }
+};
+
 function finalizarMedicao(forced){
   if (!state.isMeasuring) return;
   state.isMeasuring = false;
+  state.isPaused = false;
   clearTimeout(state.watchdog);
 
   document.getElementById('btnStart').disabled = !state.isConnected;
   document.getElementById('btnDlAccel').disabled = state.dadosAccel.length === 0;
   document.getElementById('btnDlAdc').disabled = state.dadosADC.length === 0;
   document.getElementById('btnReanalisar').disabled = state.dadosAccel.length === 0 && state.dadosADC.length === 0;
-  document.getElementById('timer').classList.remove('live');
+  document.getElementById('btnPause').disabled = true;
+  document.getElementById('btnPause').classList.remove('pause-active');
+  document.getElementById('btnPauseLabel').textContent = 'Pausar';
+  document.getElementById('timer').classList.remove('live','paused');
 
   setSensor(state.dadosAccel.length > 0);
   document.getElementById('noticeDisc').classList.toggle('show', state.dadosAccel.length === 0 && state.dadosADC.length > 0);
@@ -1523,8 +1669,13 @@ function finalizarMedicao(forced){
 /* ---------------- Real-time loop ---------------- */
 function refreshLive(){
   if (state.isMeasuring){
-    const elapsed = (Date.now() - state.measureStart)/1000;
-    document.getElementById('timer').textContent = `${Math.min(elapsed, state.targetSec).toFixed(1)} / ${state.targetSec.toFixed(1)} s`;
+    const now = state.isPaused ? state.pausedAt : Date.now();
+    const elapsed = (now - state.measureStart - state.pausedTotal)/1000;
+    const t = document.getElementById('timer');
+    t.textContent = state.isPaused
+      ? `⏸ ${Math.min(elapsed, state.targetSec).toFixed(1)} / ${state.targetSec.toFixed(1)} s`
+      : `${Math.min(elapsed, state.targetSec).toFixed(1)} / ${state.targetSec.toFixed(1)} s`;
+    if (!state.isPaused && elapsed >= state.targetSec){ finalizarMedicao(false); return; }
     setKpi('kpiSamp', `${state.contAcc} / ${state.contAdc}`, null, 'info', 'accel / adc');
     redrawWaveform({ live:true });
     const slice = livePerAxisSlice();
@@ -1897,6 +2048,65 @@ function renderDiagnostics(diags){
   });
 }
 
+/* ---------------- Pre-measure verification strip ---------------- */
+const POINT_LABELS = {
+  mancal_acoplamento:'Mancal (acopl.)', mancal_oposto:'Mancal (oposto)',
+  carcaça:'Carcaça', base:'Base / pé', custom:'Personalizado'
+};
+function renderPreMeasureStrip(){
+  const c = state.cfg;
+  const p = ISO_PROFILES[c.profile] || ISO_PROFILES.custom;
+  const nameEl = document.getElementById('pmsName');
+  if (c.name) { nameEl.textContent = c.name; nameEl.classList.remove('muted'); }
+  else { nameEl.textContent = 'Sem nome — configurar'; nameEl.classList.add('muted'); }
+  document.getElementById('pmsProfile').textContent = p.code !== '·' ? `Classe ${p.code}` : 'Personalizado';
+  const rpmEl = document.getElementById('pmsRpm');
+  if (c.rpm > 0) { rpmEl.textContent = `${c.rpm} rpm · ${(c.rpm/60).toFixed(2)} Hz`; rpmEl.classList.remove('muted'); }
+  else { rpmEl.textContent = 'não definido'; rpmEl.classList.add('muted'); }
+  document.getElementById('pmsAxis').textContent = c.axis === 'auto' ? 'Auto (maior RMS)' : c.axis.toUpperCase();
+  document.getElementById('pmsPoint').textContent = POINT_LABELS[c.point] || '—';
+  const dur = parseFloat(document.getElementById('inpDur').value) || 0;
+  document.getElementById('pmsDur').textContent = `${dur.toFixed(0)} s`;
+}
+
+/* ---------------- Duration presets + nav to config ---------------- */
+function syncDurPresets(){
+  const v = parseFloat(document.getElementById('inpDur').value);
+  document.querySelectorAll('#durPresets button').forEach(b=>{
+    b.classList.toggle('active', parseFloat(b.dataset.d) === v);
+  });
+  renderPreMeasureStrip();
+}
+document.getElementById('durPresets').addEventListener('click', (e)=>{
+  const b = e.target.closest('button'); if (!b) return;
+  document.getElementById('inpDur').value = b.dataset.d;
+  syncDurPresets();
+});
+document.getElementById('inpDur').addEventListener('input', syncDurPresets);
+
+// Triple-redundant: HTML anchor (#cfgPanel) + CSS scroll-margin + explicit JS scroll fallback.
+function jumpToConfigPanel(e){
+  if (e) e.preventDefault();
+  const panel = document.getElementById('cfgPanel');
+  if (!panel) return;
+  const topbar = document.querySelector('.topbar');
+  const offset = (topbar ? topbar.offsetHeight : 0) + 16;
+  const targetY = panel.getBoundingClientRect().top + window.pageYOffset - offset;
+  window.scrollTo({ top: targetY, behavior: 'smooth' });
+  panel.classList.remove('flash');
+  void panel.offsetWidth; // reflow to restart animation
+  panel.classList.add('flash');
+  setTimeout(()=>panel.classList.remove('flash'), 1500);
+}
+document.querySelectorAll('a[href="#cfgPanel"]').forEach(a => {
+  a.addEventListener('click', jumpToConfigPanel);
+});
+// Delegated fallback in case the anchors above were missed (e.g., late DOM injection)
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[href="#cfgPanel"]');
+  if (a) jumpToConfigPanel(e);
+});
+
 /* ---------------- Configuration form ---------------- */
 function loadCfgToForm(){
   const c = state.cfg;
@@ -1916,6 +2126,7 @@ function loadCfgToForm(){
   document.getElementById('cfgCritV').value = c.critV;
   updateProfileHints();
   renderMachineSummary();
+  renderPreMeasureStrip();
 }
 function readCfgFromForm(){
   return {
@@ -1957,6 +2168,7 @@ document.getElementById('cfgProfile').addEventListener('change', applyProfilePre
 document.getElementById('btnSaveCfg').onclick = () => {
   state.cfg = readCfgFromForm(); CFG.save(state.cfg);
   renderMachineSummary();
+  renderPreMeasureStrip();
   if (state.dadosAccel.length || state.dadosADC.length) runAnalysis(false);
 };
 document.getElementById('btnResetCfg').onclick = () => {
@@ -2051,6 +2263,7 @@ document.getElementById('btnDlAdc').onclick = () => {
 
 /* ---------------- Init ---------------- */
 loadCfgToForm();
+syncDurPresets();
 renderHistory();
 renderISOPanel(null, ISO_PROFILES[state.cfg.profile] || ISO_PROFILES.custom, null);
 setConn('crit');

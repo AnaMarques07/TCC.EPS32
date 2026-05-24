@@ -338,6 +338,10 @@ static esp_err_t ws_handler(httpd_req_t *req) {
         if (strncmp((char*)ws_pkt.payload, "START", 5) == 0) {
             sscanf((char*)ws_pkt.payload, "START %d", &g_duration_s);
             xEventGroupSetBits(state_event_group, CMD_START_BIT);
+        } else if (strncmp((char*)ws_pkt.payload, "STOP", 4) == 0) {
+            // Interrupção manual do usuário — cancela o auto-stop e finaliza a janela.
+            if (stop_timer != NULL) xTimerStop(stop_timer, 0);
+            xEventGroupSetBits(state_event_group, CMD_STOP_BIT);
         }
     }
     return ESP_OK;
